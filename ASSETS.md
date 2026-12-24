@@ -29,7 +29,7 @@
 
 ## 音效（public/audio，約 4 MB）
 
-All files live in `public/audio/`. Every source below is **CC0 1.0 (public domain dedication)**, checked on its source page on 2026-12-23. Nothing is synthesised from scratch; several files are layered or re-pitched from the listed recordings. Freesound sources are the public high-quality MP3 previews, not the original uploads.
+All files live in `public/audio/`. Every source below is **CC0 1.0 (public domain dedication)**, checked on its source page on 2026-12-23. Every file in this table comes from a recording; several are layered or re-pitched. The sounds that are synthesised in code are listed after the table. Freesound sources are the public high-quality MP3 previews, not the original uploads.
 
 Loops are Ogg Vorbis, 44.1 kHz stereo, about -20 LUFS (music about -16). One-shots are MP3 160 kbps, peak about -3 dBFS, trimmed to start within 1 ms.
 
@@ -68,6 +68,13 @@ Loops are Ogg Vorbis, 44.1 kHz stereo, about -20 LUFS (music about -16). One-sho
 
 沒有專屬音檔、借用上表檔案變調播放的場合：特技與連鎖（`cog`、`dash`）、狂飆（`boost`、`chirp`）、間歇泉（`splash`）、鐵塔倒下（`smash`、`land`）。
 
+**用算式合成的音效**（`src/audio.js` 的 `SYN`，開場時在瀏覽器裡算出來，沒有音檔、沒有外部來源）：擦撞、滑軌電弧、間歇泉、五種角色能力、捷徑環、頭目咆哮與砸地、能量不足、選單、六種骰子道具與追蹤警示、熔岩彈墜落，以及連鎖鼓組和各地圖的打擊樂。
+
+## 圖片（public/ui、public/og.jpg）
+
+- `heroes.webp`（選角頭像）、`map-*.webp`（地圖照片）：遊戲自己的畫面，由 `tools/portraits.mjs`、`tools/mappics.mjs` 拍出來。改了外觀就重跑。
+- 手把按鍵、骰子道具等圖示是手寫的 SVG，在 `src/pad.js` 與 `src/icons.js`，沒有使用任何廠商或其他遊戲的圖檔。
+
 ## 改寫自第三方的程式碼
 
 three.js 的 MIT 授權全文見 [docs/THREE-LICENSE.txt](docs/THREE-LICENSE.txt)。
@@ -76,4 +83,4 @@ three.js 的 MIT 授權全文見 [docs/THREE-LICENSE.txt](docs/THREE-LICENSE.txt
 |---|---|---|---|
 | `src/SunLight3.js`、`src/SunLightShadow3.js` | three.js r188 `examples/jsm/lights/SunLight.js` 等，https://github.com/mrdoob/three.js | MIT | 改為三層 cascade |
 
-箭頭板、反光片、花朵、間歇泉水珠等第 5 輪新增的外觀全部由程式產生，沒有新增素材檔。素材總量約 35 MB（上限 150 MB）。
+第 5 輪以後新增的外觀（箭頭板、花朵、五個角色、三張新地圖的景物、頭目、骰子道具）全部由程式產生，沒有新增貼圖或模型檔。素材總量約 35 MB（上限 150 MB）。

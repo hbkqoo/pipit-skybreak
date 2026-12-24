@@ -1,5 +1,57 @@
 # 開發筆記（給下一輪接續）
 
+> 第 6 輪起的內容在最前面。後面各輪的紀錄保留原文，其中「只有一條賽道」「沒有會主動攻擊的對手」「draw calls 2300～6100」等描述已經過時。
+
+## 第 6 輪：角色、對手、頭目、地圖、手把、骰子道具
+
+### 規則與畫面分開
+規則檔都是純 JS，可以在 node 直接跑；外觀檔只讀狀態來畫。新增玩法時照這個分法，驗證才不必開瀏覽器。
+
+| 規則 | 外觀 | 內容 |
+|---|---|---|
+| `heroes.js`、`game.js` | `character.js`、`heroview.js`、`abilityfx.js` | 六個角色的數值、能力、塗裝 |
+| `race.js` | `main.js`、`camera.js` | 三名對手：各自一個 `Game`，搶道、擦撞、尾流、追趕距離 |
+| `boss.js` | `bossview.js` | 頭目「掠潮者」 |
+| `game.js` 的 `buildLevel` | `hazards.js`、`gimmicks.js`、`setpiece.js` | 滑軌電弧、間歇泉、倒塔；火山彈、冰面、雷射閘門 |
+| `dice.js` | `diceview.js`、`icons.js` | 骰子與六種道具 |
+| `maps.js`、`path.js` | `theme.js`、`trackskin.js`、`worlds/` | 四張地圖的路線、配色、路面、景物 |
+| `board.js`、`rival.js` | `menu.js` | 每日挑戰、排行、分享碼、幽靈 |
+| `pad.js` | `menu.js` | 手把機型、按鍵排列、圖示、震動 |
+
+### 改東西之前要知道
+- **換地圖會重新載入頁面**：天空、霧、路面的著色器字串在模組載入時就依地圖組好了。
+- **計時的結果要能重現**：幽靈與分享碼都靠它。骰子道具只在對戰模式存在；對 `game.js` 的掛鉤（`bubble`、`jet`、`snail`）平時是 0，不可以影響計時。
+- **不要改順序**：`HEROES`、`MAPS` 的順序寫在分享碼裡，風羽編號寫在存檔裡，`ITEMS` 的順序就是骰子點數。分享碼格式有變就把 `board.js` 的 `VER` 加一。
+- **`ROWS`（骰子位置）是模擬挑出來的**：六種角色跑到那裡時多半在地面、附近沒有障礙、不在斷橋與迴圈前。改了路線或障礙要重挑，`tools/dice.mjs place` 會檢查。
+- **`Dice.risky()`**：斷橋、迴圈前後與滑軌上不攻擊。在那裡被打中等於直接落海，不好玩。
+- **追蹤蜂的距離**：蜂停在目標身後 6 公尺，貼近判定要比「6 公尺＋目標一步的移動量」大。曾經寫成 6.5，噴射中的人每步前進 .7 公尺，結果永遠鎖不到。
+- **手把按鍵編號照位置，不照字母**：Switch 的 A 在右邊。型號與排列已對過 Chromium、Firefox 與 SDL 的原始碼，新增機型時一樣要查，不要憑印象。
+- **外觀改了要重拍**：角色改了跑 `tools/portraits.mjs`，地圖改了跑 `tools/mappics.mjs`。
+
+### 效能
+- 植物（`scatter`）沒有距離淡出的那些，格子放大三倍；同一段路的路緣與護欄橫桿合成一個模型。碧海遺環每格從 3400～5200 次繪製降到 2000～2700 次，CPU 時間少約三成，三角形只多約 5%。
+- 剩下最重的是島嶼：約 770 萬個三角形（含陰影），佔全部一半。要再省就從遠處的島做低模下手；陰影用低模會和本體對不上，岩石表面會出現雜紋，要小心。
+- 720p、RTX 5070 Ti 筆電、顯示卡空閒時：第 5 輪版 96～104 fps，現在的對戰模式約 119 fps（`tools/fps.mjs` 交替量兩輪）。
+
+### 驗證（改完跑對應的；除了 `bots`、`feathers` 要自己看結果，其他有一條不過就以離開碼 1 結束）
+| 改了什麼 | 跑什麼 |
+|---|---|
+| 物理、關卡、角色 | `mechanics.mjs`、`maps.mjs`、`MAP=… bots.mjs`、`MAP=… feathers.mjs`（四張地圖各一次） |
+| 對手、分享碼、每日 | `race.mjs` |
+| 骰子道具 | `dice.mjs [rules\|place\|race]` |
+| 手把 | `pads.mjs`、`flow.mjs pad` |
+| 選單、HUD、輸入 | `flow.mjs [menu\|maps\|play\|pad\|res]` |
+| 存檔、排行、分享 | `progress.mjs [time\|daily\|race]` |
+| 音效 | `audio.mjs`（只驗數值，好不好聽要用耳朵） |
+| 整場試跑 | `Q="mode=race&map=night&hero=tock" node tools/fullrun.mjs keys` |
+
+`flow`、`progress`、`play`、`fullrun` 需要先開 `npm run dev`。瀏覽器測試同時跑三個以上會變慢，計時敏感的步驟可能誤報。
+
+### 還沒做到的
+1. 沒有真人試玩，難度、平衡、對手追趕的鬆緊都只用模擬玩家調過。
+2. 音效沒有人聽過；手把沒有接過實體的。
+3. 沒有多人連線，排行只存在自己的瀏覽器。
+
 ## 架構
 - `src/path.js` 賽道曲線（段 → 積分 → 每 1 m 取樣 P/T/U/R、曲率、sticky）。改 `SEGS` 就能改路線；改完跑 `node tools/plot_path.mjs` 看自交與最低高度，再跑 `node tools/sim.mjs`。
 - `src/game.js` 物理、關卡道具 `buildLevel`、自動駕駛 `Autopilot`。純 JS，可在 node 直接跑。模式：`ground`（賽道座標 s,d；滑軌也是）、`air`（世界座標）、`home`（鎖定攻擊）。
