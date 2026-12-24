@@ -1,9 +1,10 @@
 // 即時跑完全程，不跳點：node tools/fullrun.mjs auto|keys [寬x高]（PORT 可改）
+// 預設跑計時模式的碧海遺環；環境變數 Q 可以換，例如 Q="mode=race&map=night&hero=tock"
 // auto＝?autoplay=1 自動駕駛；keys＝從標題按 Enter，之後全部用瀏覽器真實鍵盤事件（決策借用自動駕駛，只能測開發伺服器）
 import { launch } from './browser.mjs'; const mode = process.argv[2] || 'auto', [w, h] = (process.argv[3] || '1280x720').split('x').map(Number), port = process.env.PORT || 5188;
 const b = await launch(); const p = await b.newPage({ viewport: { width: w, height: h } });
 const errs = []; p.on('console', m => ['error', 'warning'].includes(m.type()) && errs.push(m.type() + ' ' + m.text().slice(0, 300))); p.on('pageerror', e => errs.push('page ' + e.message)); p.on('requestfailed', r => errs.push('req ' + r.url())); p.on('response', r => r.status() >= 400 && errs.push(r.status() + ' ' + r.url()));
-await p.goto(`http://127.0.0.1:${port}/${mode === 'auto' ? '?autoplay=1' : ''}`); await p.waitForFunction('window.__g&&__g.ready', null, { timeout: 90000 }); console.log(mode, w + 'x' + h, await p.evaluate(() => __g.gpu + ' 畫布 ' + __g.R.domElement.width + 'x' + __g.R.domElement.height));
+await p.goto(`http://127.0.0.1:${port}/?${process.env.Q || 'mode=time'}${mode === 'auto' ? '&autoplay=1' : ''}`); await p.waitForFunction('window.__g&&__g.ready', null, { timeout: 90000 }); console.log(mode, w + 'x' + h, await p.evaluate(() => __g.gpu + ' 畫布 ' + __g.R.domElement.width + 'x' + __g.R.domElement.height));
 if (mode === 'keys') { await p.waitForTimeout(600); await p.keyboard.press('Enter'); }
 await p.evaluate(async keys => { const T = window.__T = { fr: [], s: [], ev: [], done: false }; if (keys) { const { Autopilot } = await import('/src/game.js'); window.__ap = new Autopilot(__g.game); } let l = performance.now(), pm = '', pd = 0, ph = 0; const f = n => { const g = __g.game; if (g.state === 'run' || g.state === 'dead') { T.fr.push(n - l); T.s.push(g.mainS | 0); if (g.deaths > pd) T.ev.push(['落海', g.mainS | 0]); if (g.hits > ph) T.ev.push(['撞', g.mainS | 0]); pd = g.deaths; ph = g.hits; } l = n; if (g.state === 'done') T.done = true; requestAnimationFrame(f); }; requestAnimationFrame(f); }, mode === 'keys');
 const t0 = Date.now(), CODE = { acc: 'KeyW', l: 'KeyA', r: 'KeyD', jump: 'Space', boost: 'ShiftLeft', trick: 'KeyE' }, dn = {}; let nk = 0;

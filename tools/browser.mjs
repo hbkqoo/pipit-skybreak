@@ -10,4 +10,5 @@ function findChrome() {
   throw new Error('找不到 Chromium，請用環境變數 CHROME 指定執行檔');
 }
 export const launch = (extra = []) => chromium.launch({ executablePath: findChrome(), headless: true, args: [...(win ? ['--use-angle=d3d11', '--force_high_performance_gpu'] : ['--use-angle=gl-egl']), '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required', ...extra] });
+export const PY = win ? 'python' : 'python3'; // 拼對照圖用（tools/sheet.py，需要 Pillow）
 export const PORT = process.env.PORT || 5188;

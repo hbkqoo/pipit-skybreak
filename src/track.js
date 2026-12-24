@@ -77,14 +77,18 @@ export function buildTrack(main, scene, M, opts) {
     return sg > 0 ? L : L.map(l => l.map(([d, h, u, a]) => [-d, h, u, a]).reverse()); };
   const underP = s => { const D = -.55; const q = W - .5, k = -1.45 - .5 * curb(s); return [[[q, D, 0, .55], [2.2, D, q - 2.2, .55]], [[2.2, D, q, .6], [1.7, k, q + 1, .8]], [[1.7, k, q + 1, .9], [-1.7, k, q + 4.4, .9]], [[-1.7, k, q + 4.4, .8], [-2.2, D, q + 5.4, .6]], [[-2.2, D, q + 5.4, .55], [-q, D, 2 * q + 3, .55]]]; };
   const add = (gs, mat, sh = true) => gs.forEach(g => { const m = new THREE.Mesh(g, mat); m.castShadow = sh; m.receiveShadow = true; group.add(m); });
-  for (const [a, b] of ranges) { add(chunkSweep(main, a, b, deckP, 1), M.deck); add(chunkSweep(main, a, b, sideP(1), 1), M.shell); add(chunkSweep(main, a, b, sideP(-1), 1), M.shell); add(chunkSweep(main, a, b, underP, 2), M.under); }
+  // 同一段路的兩側路緣與護欄橫桿材質相同，合成一個模型（分開畫的話每格多三百多次繪製）
+  const mid = g => { g.computeBoundingSphere(); return g.boundingSphere.center; }, shell = [], shellAdd = gs => gs.forEach(g => { const c = mid(g); let b = null, bd = 1e9; for (const q of shell) { const k = q.c.distanceTo(c); if (k < bd) { bd = k; b = q; } } b.gs.push(g); });
+  for (const [a, b] of ranges) { add(chunkSweep(main, a, b, deckP, 1), M.deck); for (const g of chunkSweep(main, a, b, sideP(1), 1)) shell.push({ c: mid(g).clone(), gs: [g] }); }
+  for (const [a, b] of ranges) { shellAdd(chunkSweep(main, a, b, sideP(-1), 1)); add(chunkSweep(main, a, b, underP, 2), M.under); }
   // 護欄
   const at0 = (fr, d) => [0, 1, 2].map(i => fr.p[i] + fr.r[i] * d);
   // 撞凹：每隔一段把護欄往外推彎、略往下塌，立柱跟著歪（外觀而已，碰撞邊界不變）
   const dents = []; { const q = rng(77); for (let s = 90; s < main.L - 60; s += q.range(55, 190)) dents.push([s, q() < .5 ? 1 : -1, q.range(.35, 1.15), q.range(3.5, 7.5)]); }
   const dent = (s, sg) => { let o = 0; for (const [c, g, a, w] of dents) if (g === sg && Math.abs(s - c) < w) { const k = 1 - Math.abs(s - c) / w; o = Math.max(o, a * k * k * (3 - 2 * k)); } return o; };
   const tube = (d1, h1, rad, sg) => s => { const o = dent(s, sg) * (h1 - .3), d0 = d1 + o, h0 = h1 - o * o * .42; const L = []; for (let i = 0; i <= 8; i++) { const a = -i / 8 * Math.PI * 2; L.push([sg * d0 + Math.cos(a) * rad, h0 + Math.sin(a) * rad, i * .12]); } return [L]; };
-  const posts = []; for (const sg of [1, -1]) { let st = null; for (let s = 0; s <= main.L; s += 4) { const ok = !main.inGap(s) && !main.inGap(s + 4) && !main.inGap(s - 3) && curb(s) < .05 && curb(s + 4) < .05 && !open(s, sg) && s < main.L - 5; if (ok) { if (st === null) st = s; posts.push([s, sg]); } if ((!ok || s + 4 > main.L) && st !== null) { if (s - st > 7) { for (const [h, ra] of [[1.32, .085], [.88, .055]]) add(chunkSweep(main, st, s - 4, tube(W, h, ra, sg), 2), M.shell); } st = null; } } }
+  const posts = []; for (const sg of [1, -1]) { let st = null; for (let s = 0; s <= main.L; s += 4) { const ok = !main.inGap(s) && !main.inGap(s + 4) && !main.inGap(s - 3) && curb(s) < .05 && curb(s + 4) < .05 && !open(s, sg) && s < main.L - 5; if (ok) { if (st === null) st = s; posts.push([s, sg]); } if ((!ok || s + 4 > main.L) && st !== null) { if (s - st > 7) { for (const [h, ra] of [[1.32, .085], [.88, .055]]) shellAdd(chunkSweep(main, st, s - 4, tube(W, h, ra, sg), 2)); } st = null; } } }
+  add(shell.map(q => mergeGeometries(q.gs)), M.shell);
   const mtx = (o, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Matrix4(); m.set(o.r[0] * sx, o.u[0] * sy, -o.t[0] * sz, o.p[0], o.r[1] * sx, o.u[1] * sy, -o.t[1] * sz, o.p[1], o.r[2] * sx, o.u[2] * sy, -o.t[2] * sz, o.p[2], 0, 0, 0, 1); return m; };
   const inst = (g, mat, ms, cast = true) => { if (!ms.length) return; // 依賽道順序切塊以利剔除
     const C = 60; for (let i = 0; i < ms.length; i += C) { const sl = ms.slice(i, i + C), m = new THREE.InstancedMesh(g, mat, sl.length); sl.forEach((q, j) => m.setMatrixAt(j, q)); m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); } };
