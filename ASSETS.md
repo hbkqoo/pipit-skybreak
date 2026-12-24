@@ -66,9 +66,9 @@ Loops are Ogg Vorbis, 44.1 kHz stereo, about -20 LUFS (music about -16). One-sho
 | `chirp.mp3` | Happy Robot Chirps | Qvantor | https://freesound.org/s/883514/ | CC0 | First two chirps, pitched to 1.15x |
 | `chirp_hurt.mp3` | Sad Robot Beeps | Qvantor | https://freesound.org/s/883515/ | CC0 | Trimmed, pitched to 1.8x |
 
-沒有專屬音檔、借用上表檔案變調播放的場合：特技與連鎖（`cog`、`dash`）、狂飆（`boost`、`chirp`）、間歇泉（`splash`）、鐵塔倒下（`smash`、`land`）。
+沒有專屬音檔、借用上表檔案變調播放的場合：特技與連鎖（`cog`、`dash`）、狂飆（`boost`、`chirp`）、海上的間歇泉（`splash`）、鐵塔倒下（`smash`，加上合成的 `slam`）、振翅與滑翔騰空（`spring` 變調）、超級噴射（`boost`，加上合成的 `ram`）。
 
-**用算式合成的音效**（`src/audio.js` 的 `SYN`，開場時在瀏覽器裡算出來，沒有音檔、沒有外部來源）：擦撞、滑軌電弧、間歇泉、五種角色能力、捷徑環、頭目咆哮與砸地、能量不足、選單、六種骰子道具與追蹤警示、熔岩彈墜落，以及連鎖鼓組和各地圖的打擊樂。
+**用算式合成的音效**（`src/audio.js` 的 `SYN`，開場時在瀏覽器裡算出來，沒有音檔、沒有外部來源）：擦撞、滑軌電弧、噴發格柵、四種角色能力（裝甲衝撞、時間變慢、舌鉤、閃現）、捷徑環、頭目咆哮與砸地、能量不足、選單、六種骰子道具與追蹤警示、熔岩彈墜落，以及連鎖鼓組和各地圖的打擊樂。
 
 ## 圖片（public/ui、public/og.jpg）
 

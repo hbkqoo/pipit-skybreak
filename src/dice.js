@@ -3,7 +3,7 @@
 import { frameAt, newFrame } from './path.js'; import { rng, clamp, damp, lerp, smooth } from './util.js';
 // 順序就是骰子的點數 1～6
 export const ITEMS = [
-  { id: 'bee', name: '追蹤蜂', use: '放出去追前面最近的對手', dodge: '快叮到時跳起來，或衝上滑軌，就能閃過' },
+  { id: 'bee', name: '追蹤蜂', use: '放出去追前面最近的對手；附近沒有對手時會去叮頭目', dodge: '快叮到時跳起來，或衝上滑軌，就能閃過' },
   { id: 'goo', name: '黏黏果凍', use: '丟在身後，踩到的人會打滑變慢', dodge: '跳過去，或換一邊走' },
   { id: 'bubble', name: '護盾泡泡', use: '擋下一次任何攻擊或碰撞', dodge: '' },
   { id: 'wave', name: '震波', use: '震開身邊所有對手，也清掉前面的障礙', dodge: '跳起來讓它從腳下過去' },

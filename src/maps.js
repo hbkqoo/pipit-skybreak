@@ -168,7 +168,7 @@ const CITY = [
 // gim：這張地圖才有的機關（game.js 依這個欄位產生）
 export const MAPS = [
   { id: 'coast', name: '碧海遺環', en: 'SKYBREAK COAST', y0: 57, segs: COAST, gim: null, line: '懸在海上的觀測站遺跡', desc: '遼闊的海、瀑布與半毀的巨環，原本的那條賽道。', trap: '節奏平均，適合第一次上路' },
-  { id: 'volcano', name: '龍骨火山', en: 'WYRMBONE CALDERA', y0: 39.55, segs: VOLCANO, gim: 'bombs', line: '從巨龍的嘴裡衝出來', desc: '穿過龍的肋骨隧道，再繞著噴發中的火山一路往上爬。', trap: '火山彈：地上出現紅圈就閃開' },
+  { id: 'volcano', name: '龍骨火山', en: 'WYRMBONE CALDERA', y0: 39.55, segs: VOLCANO, gim: 'bombs', line: '從巨龍的嘴裡衝出來', desc: '穿過龍的肋骨隧道，再繞著噴發中的火山一路往上爬。', trap: '熔岩彈：地上出現紅圈就閃開' },
   { id: 'snow', name: '極光嘉年華', en: 'AURORA CARNIVAL', y0: 125.11, segs: ICE, gim: 'ice', line: '雪夜裡的大滑梯', desc: '從山頂的雪祭一路滑到冰海，穿過雪花球，終點在冰城堡前。', trap: '冰面：速度更快，但會打滑' },
   { id: 'night', name: '霓虹夜市', en: 'NEON NIGHT MARKET', y0: 38.1, segs: CITY, gim: 'lasers', line: '淹水城市裡的不夜街', desc: '燈籠、招牌、摩天輪與一杯巨大的珍珠奶茶，錦鯉在樓間游來游去。', trap: '雷射閘門：左右輪流擋路，看燈號換邊' },
 ];

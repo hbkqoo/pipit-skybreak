@@ -12,7 +12,7 @@
 | `heroes.js`、`game.js` | `character.js`、`heroview.js`、`abilityfx.js` | 六個角色的數值、能力、塗裝 |
 | `race.js` | `main.js`、`camera.js` | 三名對手：各自一個 `Game`，搶道、擦撞、尾流、追趕距離 |
 | `boss.js` | `bossview.js` | 頭目「掠潮者」 |
-| `game.js` 的 `buildLevel` | `hazards.js`、`gimmicks.js`、`setpiece.js` | 滑軌電弧、間歇泉、倒塔；火山彈、冰面、雷射閘門 |
+| `game.js` 的 `buildLevel` | `hazards.js`、`gimmicks.js`、`setpiece.js` | 滑軌電弧、噴發格柵、倒塔；熔岩彈、冰面、雷射閘門 |
 | `dice.js` | `diceview.js`、`icons.js` | 骰子與六種道具 |
 | `maps.js`、`path.js` | `theme.js`、`trackskin.js`、`worlds/` | 四張地圖的路線、配色、路面、景物 |
 | `board.js`、`rival.js` | `menu.js` | 每日挑戰、排行、分享碼、幽靈 |
@@ -33,6 +33,16 @@
 - **`FOE_SLOW`**：TOCK 的時間變慢對機關、頭目是 .35 倍，對對手只有 .75 倍。用同樣的 .35 時，高手每場贏 600～840 公尺。對手的完賽時間用玩家的時鐘記，結算的秒差才會對。
 - **換地圖時帶朋友的分享碼**：重新載入後只接回朋友的幽靈（`load(code, true)`），模式、難度、地圖以玩家選的為準。
 
+- **低重力日的彈簧**：重力變小，彈簧與噴發格柵的力道也要打折（`springK`、`ventK`，連上坡帶來的往上速度一起算），否則會飛到螺旋上空，掉下來的地方不是路面。改彈簧位置後要用多天的低重力日整場重跑。
+- **掉出賽道的判定**：迴圈與螺旋的路面會翻過去，`h`（離路面的高度）在那裡沒有意義，要看世界高度差。
+- **反擊可以早到**：有防護時，砸下前 `EARLY`（.45 秒）內撞進紅圈就算反擊。看到紅圈馬上噴射的人會比砸下的時間早到。
+- **剛上軌半秒內不會被電**（`railT`）：有些落點離第一顆電弧太近。
+- **斷橋邊的跳躍一律算按住**：不然輕點一下會比什麼都不按更容易掉下去。
+- **斷橋前的加速帶要蓋滿整個路寬**：一般速度過不去斷橋，漏掉一側的話，靠那邊跑的人不管跳不跳都會掉海（彈簧那一側除外）。
+- **畫面中央那行字有等級**（`note` 的第三個參數）：教學至少要顯示到看得完，不重要的不能蓋掉它；`tip` 顯示夠久才算出現過。緊急的（紅圈、蜂、斷橋、翻身）用 3。
+- **朋友的紀錄有沒有在用，一律問 `friendOn()`**；跑哪一天問 `friendDay()`。以前選單、幽靈、G 鍵、結算各自判斷，結果互相矛盾。
+- **版面單位是 `--u` 不是 `vh`**：橫螢幕等於 1vh，直螢幕改看寬度。新的介面尺寸都用 `calc(N*var(--u))`。
+
 ### 效能
 - 植物（`scatter`）沒有距離淡出的那些，格子放大三倍；同一段路的路緣與護欄橫桿合成一個模型。碧海遺環每格從 3400～5200 次繪製降到 2000～2700 次，CPU 時間少約三成，三角形只多約 5%。
 - 剩下最重的是島嶼：約 770 萬個三角形（含陰影），佔全部一半。要再省就從遠處的島做低模下手；陰影用低模會和本體對不上，岩石表面會出現雜紋，要小心。
@@ -41,16 +51,16 @@
 ### 驗證（改完跑對應的；除了 `bots`、`feathers` 要自己看結果，其他有一條不過就以離開碼 1 結束）
 | 改了什麼 | 跑什麼 |
 |---|---|
-| 物理、關卡、角色 | `mechanics.mjs`、`maps.mjs`、`MAP=… bots.mjs`、`MAP=… feathers.mjs`（四張地圖各一次） |
+| 物理、關卡、角色 | `mechanics.mjs`、`maps.mjs`、`race.mjs`、`MAP=… bots.mjs`、`MAP=… feathers.mjs`（四張地圖各一次） |
 | 對手、分享碼、每日 | `race.mjs` |
 | 骰子道具 | `dice.mjs [rules\|place\|race]` |
 | 手把 | `pads.mjs`、`flow.mjs pad` |
-| 選單、HUD、輸入、存檔異常 | `flow.mjs [menu\|maps\|play\|pad\|save\|res]` |
+| 選單、HUD、輸入、存檔異常 | `flow.mjs [menu\|maps\|play\|pad\|save\|rule\|res]` |
 | 存檔、排行、分享 | `progress.mjs [time\|daily\|race]` |
 | 音效 | `audio.mjs`（只驗數值，好不好聽要用耳朵） |
 | 整場試跑 | `Q="mode=race&map=night&hero=tock" node tools/fullrun.mjs keys` |
 
-`flow`、`progress`、`play`、`fullrun` 需要先開 `npm run dev`。瀏覽器測試同時跑三個以上會變慢，計時敏感的步驟可能誤報。
+`flow`、`progress`、`play`、`audio`、`fullrun` 需要先開 `npm run dev`。瀏覽器測試同時跑三個以上會變慢，計時敏感的步驟可能誤報。
 
 ### 還沒做到的
 1. 沒有真人試玩，難度、平衡、對手追趕的鬆緊都只用模擬玩家調過。

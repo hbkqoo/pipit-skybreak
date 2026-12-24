@@ -2,6 +2,7 @@
 // 從牆面彎道結束一路追到第二座斷橋。牠有自己的極速：跑得夠快就能甩開；慢下來就會被追上、挨爪子。登場時從海裡躍到身旁，所以每個人至少會挨到第一輪攻擊。
 // 爪子先在路面標出落點再砸下。噴射、翻滾、下砸或裝甲衝撞撞上爪子＝反擊；沒防護撞上＝受傷。
 import { clamp } from './util.js';
+export const EARLY = .45; // 有防護（噴射、翻滾…）時，砸下前幾秒內撞進紅圈就算反擊。看到紅圈馬上噴射的人會比砸下的時間早到，不放寬的話會直接穿過去、什麼都沒發生
 export class Boss {
   constructor(main) { const M = main.marks; this.s0 = M.wall + 384; this.s1 = M.gap2 + 26; this.ts = M.sprint + 96; this.reset(false); }
   reset(easy = false) { this.easy = easy; this.hpMax = easy ? 2 : 3; this.hp = this.hpMax; this.on = false; this.over = false; this.dead = false; this.t = 0; this.s = this.s0 - 60; this.v = 0; this.side = -1; this.cd = 1.7; this.claws = []; this.n = 0; this.flinch = 0; this.outT = 0; }
@@ -27,7 +28,9 @@ export class Boss {
     }
     for (const c of this.claws) {
       c.t += dt; if (!c.down && c.t >= c.T) { c.down = true; g.emit('slam', { s: c.s, d: c.d }); }
-      if (c.down && !c.hit && c.t < c.T + .5 && Math.abs(ms - c.s) < 2.8 && Math.abs(g.d - c.d) < 2.05 && g.h < 3 && g.path.kind !== 'rail' && g.state === 'run') {
+      const early = !c.down && c.t > c.T - EARLY && g.guarded();
+      if ((c.down || early) && !c.hit && c.t < c.T + .5 && Math.abs(ms - c.s) < 2.8 && Math.abs(g.d - c.d) < 2.05 && g.h < 3 && g.path.kind !== 'rail' && g.state === 'run') {
+        if (early) { c.down = true; c.t = c.T; g.emit('slam', { s: c.s, d: c.d }); }
         if (g.guarded()) { c.hit = true; this.hp--; this.flinch = 1.1; g.addStyle('claw', 300, .16); g.emit('bossHit', { hp: this.hp, s: c.s, d: c.d }); if (this.hp <= 0) return this.end(g, true); }
         else if (g.inv <= 0) { c.hit = true; g.damage(c); }
       }

@@ -1,7 +1,7 @@
 // 玩法規則逐條驗證（node，數秒）：每一條都實際製造出那個情況，再看結果。改物理、關卡或角色後必跑。
 // node tools/mechanics.mjs          全部檢查，有一條不過就以離開碼 1 結束
 // node tools/mechanics.mjs balance  六個角色 × 兩種難度的完賽比較
-import { buildMain, frameAt, newFrame } from '../src/path.js'; import { Game, Autopilot, buildLevel, MODS } from '../src/game.js'; import { HEROES } from '../src/heroes.js';
+import { buildMain, frameAt, newFrame } from '../src/path.js'; import { Game, Autopilot, buildLevel, MODS } from '../src/game.js'; import { HEROES } from '../src/heroes.js'; import { EARLY } from '../src/boss.js';
 const m = buildMain(process.env.MAP), M = m.marks, dt = 1 / 120; let bad = 0, n = 0;
 const ok = (name, pass, info = '') => { n++; if (!pass) bad++; console.log((pass ? '  過 ' : '✗ 失敗 ') + name + (info !== '' ? '　' + info : '')); };
 const mk = (opt = {}, lopt = {}) => { const g = new Game(m, buildLevel(m, lopt), opt); g.state = 'run'; return g; };
@@ -12,7 +12,7 @@ const clear = g => { for (const k of ['cogs', 'pads', 'springs', 'mines', 'crate
 const run = (opt, lopt, tweak) => { const g = new Game(m, buildLevel(m, lopt), opt), ap = new Autopilot(g); let t = 0, boost = 0, st = 0; const c = {}; while (t < 260 && g.state !== 'done') { const i = ap.input(dt); g.step(dt, tweak ? tweak(i, g) : i); t += dt; if (g.state === 'run') { st++; if (g.boosting) boost++; } for (const e of g.ev) c[e.type] = (c[e.type] || 0) + 1; g.ev.length = 0; if (!g.pos.every(Number.isFinite)) throw new Error('NaN'); } return { g, c, boost: boost / st }; };
 
 if (process.argv[2] === 'balance') {
-  for (const easy of [false, true]) for (const h of HEROES) { const { g, c, boost } = run({ hero: h.id, easy }); console.log((easy ? '輕鬆 ' : '標準 ') + h.id.padEnd(6), g.state, '時間', g.time.toFixed(1), '齒輪', g.cogs, '死', g.deaths, '撞', g.hits, '風格', g.style, '連鎖', g.maxChain, '狂飆', c.fever || 0, '噴射佔比', (boost * 100).toFixed(0) + '%', '能力', g.abUse, '捷徑環', g.gates, '斜坡', c.ramp || 0, '間歇泉', c.vent || 0, '頭目', c.bossOut ? (g.boss.dead ? '擊倒' : '逃脫') : '沒出現', '砸', c.slam || 0, '評', g.score, g.pts | 0); }
+  for (const easy of [false, true]) for (const h of HEROES) { const { g, c, boost } = run({ hero: h.id, easy }); console.log((easy ? '輕鬆 ' : '標準 ') + h.id.padEnd(6), g.state, '時間', g.time.toFixed(1), '齒輪', g.cogs, '死', g.deaths, '撞', g.hits, '風格', g.style, '連鎖', g.maxChain, '狂飆', c.fever || 0, '噴射佔比', (boost * 100).toFixed(0) + '%', '能力', g.abUse, '捷徑環', g.gates, '斜坡', c.ramp || 0, '噴發格柵', c.vent || 0, '頭目', c.bossOut ? (g.boss.dead ? '擊倒' : '逃脫') : '沒出現', '砸', c.slam || 0, '評', g.score, g.pts | 0); }
   process.exit(0);
 }
 console.log('手感');
@@ -37,8 +37,12 @@ for (const [k, i, s] of [['A', 0, 74], ['F', 5, 90], ['G', 6, 106], ['H', 7, 128
 { const g = onRail(mk(), 0, 150); const ev = play(g, 2, (g, t) => ({ acc: true, x: t < .4 ? 1 : 0, jump: t < .25, jumpEdge: t < dt / 2 }), (g, ev) => has(ev, 'rail')); ok('雙軌：壓右跳會換到另一條', g.path.id === 'railB', g.path.id); }
 { const a = clear(onRail(mk(), 6, 40)), b = clear(onRail(mk(), 6, 40)); play(a, 3, g => ({ acc: true, x: Math.max(-1, Math.min(1, -g.bal * 3 + g.f.kl * g.v * 1.3)) })); play(b, 3, g => ({ acc: true, x: g.bal > 0 ? 1 : -1 })); ok('壓住平衡比失去平衡快', a.v > b.v + 5, `${a.v.toFixed(1)} 對 ${b.v.toFixed(1)}`); }
 
+{ const go = after => { const g = onRail(mk({ noBoss: true }), 0, 30), p = g.path, o = g.lv.items.sparks.find(o => o.path === p); g.lv.items.sparks = [o]; o.s = -99; let set = 0; const ev = play(g, 4, (g, t) => ({ acc: true, jump: t < .1, jumpEdge: t < dt / 2 }), (g, ev) => { if (!set && has(ev, 'rail')) { set = 1; o.s = g.s + g.v * after; /* 剛落回軌道，電弧就在前面 after 秒的地方 */ } return set && g.s > o.s + 6; }); return [set, has(ev, 'zap')].join(); }; const A = go(.3), B = go(.75); ok('剛上軌半秒內碰到的電弧不會電人，之後的照樣會', A === '1,false' && B === '1,true', `${A}／${B}`); }
+
 console.log('場面機關');
-{ const g = mk(); const v = g.lv.items.vents[1]; g.lv.items.mines = []; g.place(v.s - 20, 54); g.d = v.d; g.wt = (2.6 - v.ph % 2.6 + .3 - .37 + 2.6) % 2.6; const ev = play(g, 3, () => ({ acc: true }), (g, ev) => has(ev, 'rail')); ok('踩到噴發中的間歇泉會彈上高路', has(ev, 'vent') && has(ev, 'rail'), g.path.id); }
+{ let bad = 0, n = 0, far = 0; for (let d = 0; d < 400; d++) for (const o of buildLevel(m, { seed: 9000 + d }).items.mines) if (o.mv) { n++; const e = Math.abs(o.d0) + o.mv; far = Math.max(far, e); if (e > m.width / 2 - .5) bad++; } ok('400 組種子：游走的水雷不會跑出護欄', n > 0 && !bad, `${n} 顆，最遠 ${far.toFixed(1)}，半寬 ${m.width / 2}`); }
+{ const use = fever => { const g = clear(mk({ noBoss: true })); g.place(700, 60); g.energy = .5; g.fever = fever; for (let k = 0; k < 4; k++) { play(g, .1, () => ({ acc: true, boost: true })); play(g, .05); } return .5 - g.energy; }; const a = use(0), b = use(4); ok('狂飆中連點噴射不扣能量', a > .2 && b <= 0, `平常用掉 ${a.toFixed(2)}，狂飆 ${b.toFixed(2)}`); }
+{ const g = mk(); const v = g.lv.items.vents[1]; g.lv.items.mines = []; g.place(v.s - 20, 54); g.d = v.d; g.wt = (2.6 - v.ph % 2.6 + .3 - .37 + 2.6) % 2.6; const ev = play(g, 3, () => ({ acc: true }), (g, ev) => has(ev, 'rail')); ok('踩到噴發中的噴發格柵會彈上高路', has(ev, 'vent') && has(ev, 'rail'), g.path.id); }
 { const g = mk(); const v = g.lv.items.vents[1]; g.lv.items.mines = []; g.place(v.s - 20, 54); g.d = v.d; g.wt = (2.6 - v.ph % 2.6 + 1.6 - .37 + 2.6) % 2.6; ok('沒噴發時只是普通路面', !has(play(g, .8), 'vent')); }
 for (const [v, want] of [[84, true], [54, false]]) { const g = mk({ noBoss: true }); g.lv.items.mines = []; g.lv.items.crates = []; g.lv.items.pads = []; g.place(M.sprint - 100, v); const r = g.lv.items.ramps[0]; const ev = play(g, 7, g => { g.d = Math.abs(g.s - r.s) < 60 && g.mode === 'ground' && g.path === m ? r.d : g.d; if (g.mode === 'ground' && g.path === m && g.s < r.s) g.v = v; return { acc: true, x: 0 }; }, (g, ev) => has(ev, 'rail') || g.s > r.s + 90 && g.path === m); ok(`倒塔斜坡：時速 ${v} ${want ? '趕得上，直接上高軌' : '來不及'}`, has(ev, 'ramp') === want && (!want || g.path.id === 'railH'), g.path.id); }
 
@@ -47,6 +51,8 @@ const bossAt = (opt = {}) => { const g = clear(mk(opt)); g.place(g.boss.s0 - 30,
 { const g = bossAt(); const ev = play(g, 9, () => ({ acc: true })); ok('一路直衝不躲會被爪子打到', has(ev, 'bossIn') && has(ev, 'slam') && g.hits > 0, `被打 ${g.hits} 次`); }
 { const g = bossAt(); let side = 1; const ev = play(g, 9, g => { const c = g.boss.claws.find(c => c.s > g.mainS); const x = c ? (Math.abs(c.d - g.d) < 2.7 ? (c.d > 0 ? -1 : 1) : 0) : 0; return { acc: true, x: x * side }; }); ok('看標記往旁邊閃就躲得掉', has(ev, 'slam') && g.hits <= 1, `砸 ${ev.filter(e => e.type === 'slam').length} 次，被打 ${g.hits}`); }
 { const g = bossAt(); const ev = play(g, 9, g => { g.energy = 1; return { acc: true, boost: true }; }); ok('噴射撞爪子是反擊，不會受傷', has(ev, 'bossHit') && g.hits === 0, `反擊 ${ev.filter(e => e.type === 'bossHit').length} 次，頭目${g.boss.dead ? '倒下' : '剩 ' + g.boss.hp}`); }
+{ const go = (lead, boost) => { const g = bossAt(); g.energy = 1; const r = { hit: false, hurt: false }; let c = null; play(g, 6, g => { c ??= g.boss.claws[0]; if (!c) return { acc: true }; const T = c.T - lead; /* 直接把人擺在「砸下前 lead 秒剛好到紅圈」的位置 */ if (!c.seen && c.t > .3) { c.seen = true; g.place(c.s - 66 * (T - c.t), 66); g.d = c.d; } g.d = c.seen ? c.d : g.d; if (c.seen && boost) g.energy = 1; return { acc: true, boost: boost && c.seen }; }, (g, ev) => { r.hit ||= has(ev, 'bossHit'); r.hurt ||= g.hits > 0; return r.hit || r.hurt || c?.seen && g.mainS > c.s + 8; }); return r; };
+  const A = [.05, .2, .35].map(t => go(t, true)); ok(`噴射早到也算反擊（砸下前 ${EARLY} 秒內）`, A.every(r => r.hit && !r.hurt), A.map(r => r.hit ? '打中' : r.hurt ? '受傷' : '落空').join()); const b = go(.3, false); ok('　　沒有防護時早到就早走，不會憑空打中', !b.hit && !b.hurt); }
 { const g = bossAt({ noBoss: true }); ok('對手的賽道不會出現頭目', !has(play(g, 6), 'bossIn')); }
 
 console.log('角色能力');

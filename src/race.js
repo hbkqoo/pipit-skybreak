@@ -43,6 +43,10 @@ export class Race {
   touch(a, b, c) {
     if (a.mode !== 'ground' || b.mode !== 'ground' || a.path.id !== b.path.id || a.state !== 'run' || b.state !== 'run') return; const ds = a.s - b.s; if (Math.abs(ds) > 2.1) return;
     const front = ds > 0 ? a : b, rear = ds > 0 ? b : a, dv = rear.v - front.v, ma = a.hero.mass, mb = b.hero.mass, T = ma + mb;
+    if (a.path.kind === 'rail' && dv > 0 && rear.armed) { // 裝甲衝撞、超級噴射：滑軌上也不減速，直接撞穿過去
+      if (front.armed || !c || c.cd > 0) return; c.cd = .7; if (front.bubble > 0) { front.pop(); this.emit('bump', { c, k: 1, n: 0 }); return; } if (front.inv > 0) return;
+      if (rear === a) { b.damage({}); a.addStyle('bump', 200, .12); this.emit('knock', { c, n: 0 }); } else if (!this.easy) { a.v *= b.ram > 0 ? .82 : .90; this.emit('knocked', { c, n: 0 }); } return;
+    }
     if (a.path.kind === 'rail') { if (dv > 0) { const v = rear.v; rear.v = Math.min(rear.v, front.v - 1); front.v = Math.min(98, Math.max(front.v, v * .5 + front.v * .5) + 2); if (c && c.cd <= 0) { c.cd = .6; this.emit('bump', { c, k: .5, n: 0 }); } } return; }
     const dd = a.d - b.d, ov = 1.75 - Math.abs(dd); if (ov <= 0) return; const n = Math.sign(dd) || 1, rel = (a.vd - b.vd) * n;
     a.d = clamp(a.d + n * ov * mb / T, -HALF, HALF); b.d = clamp(b.d - n * ov * ma / T, -HALF, HALF); const j = Math.max(0, -rel) * 1.5 + 9; a.vd += n * j * 2 * mb / T; b.vd -= n * j * 2 * ma / T; if (!c || c.cd > 0) return;
