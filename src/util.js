@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three'; import { TH, gv, gf } from './theme.js';
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, k, dt) => lerp(a, b, 1 - Math.exp(-k * dt));
@@ -18,7 +18,7 @@ export function noise3(x, y, z) {
 export const fbm = (x, y, z, o = 4) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { s += a * noise3(x * f, y * f, z * f); a *= 0.5; f *= 2.03; } return s; };
 export const ridge = (x, y, z, o = 4) => { let s = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { s += a * (1 - Math.abs(noise3(x * f, y * f, z * f)) * 2); a *= 0.5; f *= 2.07; } return s; };
 
-export const SUN = new THREE.Vector3(0.40, 0.44, -0.74).normalize();
+export const SUN = new THREE.Vector3(...TH.sun).normalize();
 const v3 = v => `vec3(${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)})`;
 
 export const GLSL_NOISE = /* glsl */`
@@ -40,18 +40,18 @@ export const GLSL_ATMO = /* glsl */`
 const vec3 SUN_DIR=${v3(SUN)};
 vec3 skyBase(vec3 d){
   float y=max(d.y,0.); float m=max(dot(d,SUN_DIR),0.);
-  vec3 zen=vec3(.018,.125,.55),mid=vec3(.050,.31,.95),hor=vec3(.44,.77,1.08);
+  vec3 zen=${gv(TH.zen)},mid=${gv(TH.mid)},hor=${gv(TH.hor)};
   vec3 c=mix(mid,zen,smoothstep(.12,.85,y)); c=mix(hor,c,1.-pow(1.-min(y,1.),6.));
-  c+=vec3(1.,.76,.44)*(pow(m,5.)*.16+pow(m,40.)*.42+pow(m,420.)*1.2)*(1.-.35*y);
+  c+=${gv(TH.glow)}*(pow(m,5.)*${gf(TH.glowK[0])}+pow(m,40.)*${gf(TH.glowK[1])}+pow(m,420.)*${gf(TH.glowK[2])})*(1.-.35*y);
   return c;
 }
 vec4 aerial(vec3 wp,vec3 cam){
   vec3 v=wp-cam; float L=length(v); vec3 d=v/max(L,1e-3); float m=max(dot(d,SUN_DIR),0.);
   float h=max(.5*(wp.y+cam.y),0.);
-  float od=L*(.000125+.00010*exp(-h/60.)); 
-  float low=exp(-max(wp.y,0.)/30.)*smoothstep(260.,1900.,L)*.30;
+  float od=L*(.000125+.00010*exp(-h/60.))*${gf(TH.aer.k)}; 
+  float low=exp(-max(wp.y,0.)/30.)*smoothstep(260.,1900.,L)*${gf(TH.aer.low)};
   float f=1.-exp(-od-low);
-  vec3 c=mix(vec3(.34,.62,.92),vec3(1.10,.92,.68),pow(m,5.)*.66);
+  vec3 c=mix(${gv(TH.aer.c0)},${gv(TH.aer.c1)},pow(m,5.)*.66);
   return vec4(c,clamp(f,0.,1.));
 }
 #endif

@@ -1,14 +1,14 @@
 // 天空：解析大氣 + 體積積雲。雲用光線步進即時算進半球全景（分片更新＋交叉淡化），海面反射與環境光共用
 import * as THREE from 'three';
-import { SUN, GLSL_ATMO, GLSL_NOISE, FSQ, fsMat, rng } from './util.js';
+import { SUN, GLSL_ATMO, GLSL_NOISE, FSQ, fsMat, rng } from './util.js'; import { TH, gv, gf } from './theme.js'; const C = TH.cloud;
 const W = 6144, H = 1024, SL = 128;
-export const SKY_U = { uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 } };
+export const SKY_U = { uSkyA: { value: null }, uSkyB: { value: null }, uSkyMix: { value: 0 }, uSkyT: { value: 0 } };
 export const GLSL_SKY = GLSL_ATMO + /* glsl */`
-uniform sampler2D uSkyA,uSkyB; uniform float uSkyMix;
-vec2 skyUV(vec3 d){ float e=asin(clamp(d.y,0.,1.))/1.5707963; return vec2(atan(d.x,-d.z)/6.2831853+.5,sqrt(e)); }
+uniform sampler2D uSkyA,uSkyB; uniform float uSkyMix,uSkyT;
+${TH.extra}vec2 skyUV(vec3 d){ float e=asin(clamp(d.y,0.,1.))/1.5707963; return vec2(atan(d.x,-d.z)/6.2831853+.5,sqrt(e)); }
 vec4 skyClouds(vec3 d,float lod){ vec2 uv=skyUV(d); uv.y=clamp(uv.y,.002,.998); 
   return mix(textureLod(uSkyA,uv,lod),textureLod(uSkyB,uv,lod),uSkyMix); }
-vec3 skyFull(vec3 d,float lod){ vec3 c=skyBase(d); vec4 k=skyClouds(d,lod); return c*(1.-k.a)+k.rgb; }
+vec3 skyFull(vec3 d,float lod){ vec3 c=skyBase(d);${TH.id === 'snow' ? ' c+=skyExtra(d,uSkyT,5);' : ''} vec4 k=skyClouds(d,lod); return c*(1.-k.a)+k.rgb; }
 `;
 function noiseTex() {
   const N = 64, data = new Uint8Array(N * N * N * 4), r = rng(99);
@@ -24,7 +24,7 @@ export class Sky {
     this.q = new FSQ(fsMat(GLSL_ATMO + GLSL_NOISE + /* glsl */`
       precision highp sampler3D; varying vec2 vUv; uniform sampler3D tN; uniform float uT; uniform vec3 uCam;
       const float B0=1050.,B1=4300.;
-      float cover(vec2 p){ float a=vn2(p/3900.+vec2(3.7,8.1)),b=vn2(p/1350.+vec2(1.3,5.)),r=length(p-uCam.xz); return a*.60+b*.40-.26*(1.-smoothstep(3200.,9500.,r))+.045*smoothstep(9500.,17000.,r); }
+      float cover(vec2 p){ float a=vn2(p/3900.+vec2(3.7,8.1)),b=vn2(p/1350.+vec2(1.3,5.)),r=length(p-uCam.xz); return a*.60+b*.40-.26*(1.-smoothstep(3200.,9500.,r))+.045*smoothstep(9500.,17000.,r)+${gf(C.cov)}; }
       float dens(vec3 p,bool hi){
         vec3 q=p+vec3(uT*9.,0.,uT*5.); float hr=clamp((p.y-B0)/(B1-B0),0.,1.); vec2 wq=(texture(tN,q/2600.+.5).rg-.5)*vec2(2100.)*hr+(texture(tN,q/900.+.2).gr-.5)*520.; float c=cover(q.xz+wq); float hmax=mix(.16,.92,pow(smoothstep(.49,.78,c),.75)); float h=(p.y-B0-300.*texture(tN,vec3(q.xz/2100.,.37)).g)/(B1-B0);
         if(h<0.||h>1.) return 0.; float k=smoothstep(.47,.66,c); float prof=smoothstep(0.,.045,h)*(1.-smoothstep(hmax*.38,hmax,h)); 
@@ -37,18 +37,18 @@ export class Sky {
         vec3 o=uCam; float sy=max(d.y,.012); float t0=(B0-o.y)/sy,t1=min((B1-o.y)/sy,t0+14000.); 
         if(t0>38000.){gl_FragColor=vec4(0.);return;}
         const int N=210; float ds=(t1-t0)/72.,df=ds*.27; float t=t0+ds*h21(gl_FragCoord.xy)*.5; vec3 L=vec3(0.); float T=1.; float mu=dot(d,SUN_DIR); bool fine=false; int miss=0;
-        float g=.72,ph=mix((1.-g*g)/pow(1.+g*g-2.*g*mu,1.5)*.0796*2.2,.24,.62); float wd=0.,ws=0.; vec3 sc=mix(vec3(1.,.95,.86),vec3(1.05,.88,.68),smoothstep(-.2,.9,mu));
+        float g=.72,ph=mix((1.-g*g)/pow(1.+g*g-2.*g*mu,1.5)*.0796*2.2,.24,.62); float wd=0.,ws=0.; vec3 sc=mix(${gv(C.s0)},${gv(C.s1)},smoothstep(-.2,.9,mu));
         for(int i=0;i<N;i++){ if(t>t1||T<.012) break; vec3 p=o+d*t; // 粗步找雲，碰到才退回去用細步走
           if(!fine){ if(dens(p,false)>0.){ fine=true; miss=0; t-=ds*.75; } else t+=ds; continue; }
           float de=dens(p,true); if(de>.003){ miss=0;
             float s=0.,st=80.; vec3 lp=p; for(int j=0;j<6;j++){ lp+=SUN_DIR*st; s+=dens(lp,j<3)*st; st*=1.55; }
             float od=s*.0060; float sun=exp(-od*1.25)*.78+exp(-od*.26)*.22; float pw=1.-.55*exp(-de*4.);
             float h=clamp((p.y-B0)/(B1-B0),0.,1.);
-            vec3 c=sc*sun*pw*ph*7.4+mix(vec3(.50,.62,.82),vec3(.74,.87,1.05),smoothstep(0.,.42,h))*.56;
+            vec3 c=sc*sun*pw*ph*${gf(C.sun)}+mix(${gv(C.a0)},${gv(C.a1)},smoothstep(0.,.42,h))*${gf(C.amb)};
             float a=1.-exp(-de*df*.0095); L+=T*a*c; wd+=T*a*t; ws+=T*a; T*=1.-a; }
           else if(++miss>6) fine=false;
           t+=df; }
-        { vec2 cp=d.xz/max(d.y,.08); cp=mat2(.82,.57,-.57,.82)*cp; cp.x*=.34; cp+=uT*.0012; float w=fb2(cp*1.6+3.1); float ci=smoothstep(.46,.86,fb2(cp*vec2(1.5,3.6)+w*1.9))*smoothstep(.10,.34,d.y)*(.35+.65*smoothstep(.35,.62,fb2(cp*.6+9.)))*.42; L+=T*ci*vec3(.98,1.02,1.08); wd+=T*ci*9000.; ws+=T*ci; T*=1.-ci; }
+        { vec2 cp=d.xz/max(d.y,.08); cp=mat2(.82,.57,-.57,.82)*cp; cp.x*=.34; cp+=uT*.0012; float w=fb2(cp*1.6+3.1); float ci=smoothstep(.46,.86,fb2(cp*vec2(1.5,3.6)+w*1.9))*smoothstep(.10,.34,d.y)*(.35+.65*smoothstep(.35,.62,fb2(cp*.6+9.)))*${gf(C.cirK)}; L+=T*ci*${gv(C.cir)}; wd+=T*ci*9000.; ws+=T*ci; T*=1.-ci; }
         float al=1.-T; float dist=ws>0.?wd/ws:t0; float hz=1.-exp(-dist*.000058); vec3 hc=skyBase(normalize(vec3(d.x,max(d.y,.03),d.z)));
         L=mix(L,hc*al,hz); float fd=smoothstep(.004,.03,d.y); gl_FragColor=vec4(L*fd,al*fd);
       }`, this.u));
@@ -57,12 +57,13 @@ export class Sky {
     { const rt = this.rt[2]; rt.scissorTest = true; rt.viewport.set(0, 0, W, H); rt.scissor.set(0, 0, W, 8); rt.texture.generateMipmaps = true; this.q.render(this.r, rt); this.r.setRenderTarget(null); } // 先配置第三張的 mipmap，否則第一輪算完（起跑約 2 秒後）會停頓約 110 ms
     const g = new THREE.SphereGeometry(8000, 48, 24);
     this.dome = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: SKY_U, vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }`,
-      fragmentShader: GLSL_SKY + `varying vec3 vD; void main(){ vec3 d=normalize(vD); vec3 b=skyBase(d); vec4 k=skyClouds(d,.75); float s=smoothstep(.99985,.99993,dot(d,SUN_DIR)); b+=vec3(1.,.92,.75)*s*60.; vec3 c=b*(1.-k.a)+k.rgb; 
-        c=mix(vec3(.34,.62,.92),c,smoothstep(-.012,.02,d.y)); gl_FragColor=vec4(c,1.);} ` }));
+      fragmentShader: GLSL_SKY + `varying vec3 vD; void main(){ vec3 d=normalize(vD); vec3 b=skyBase(d); vec4 k=skyClouds(d,.75); float m=dot(d,SUN_DIR); b+=${TH.disk};${TH.extra ? ' b+=skyExtra(d,uSkyT,16);' : ''} vec3 c=b*(1.-k.a)+k.rgb; 
+        c=mix(${gv(TH.aer.c0)},c,smoothstep(-.012,.02,d.y)); gl_FragColor=vec4(c,1.);} ` }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.layers.set(2); scene.add(this.dome);
   }
   renderAll(t, rt) { this.u.uT.value = t; const r = this.r, N = 6; const h = Math.ceil(H / N); rt.scissorTest = true; const gm = rt.texture.generateMipmaps; for (let i = 0; i < N; i++) { rt.texture.generateMipmaps = i === N - 1; rt.scissor.set(0, i * h, W, h); rt.viewport.set(0, 0, W, H); this.q.render(r, rt); } rt.texture.generateMipmaps = gm; r.setRenderTarget(null); }
   update(t, cam) {
+    SKY_U.uSkyT.value = t;
     // 三緩衝：A→B 淡化中顯示，C 在背景分片算下一張
     const rt = this.rt[this.c], h = Math.ceil(H / SL), i = this.slice; if (i === 0) { this.u.uT.value = t + 4; }
     rt.scissorTest = true; rt.viewport.set(0, 0, W, H); rt.scissor.set(0, i * h, W, h); rt.texture.generateMipmaps = i === SL - 1; this.q.render(this.r, rt); this.r.setRenderTarget(null);
@@ -71,7 +72,7 @@ export class Sky {
   }
   envMap() { // 由自己的天空 + 簡化海面產生 IBL
     const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.SphereGeometry(50, 64, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: SKY_U, vertexShader: `varying vec3 vD; void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: GLSL_SKY + `varying vec3 vD; void main(){ vec3 d=normalize(vD); vec3 c=skyFull(d,2.); vec3 r=skyFull(normalize(vec3(d.x,max(-d.y,.02),d.z)),4.); float f=pow(1.-max(-d.y,0.),4.); vec3 w=mix(vec3(.06,.25,.27),r,.05+.6*f)+vec3(.17,.16,.12); c=mix(c,w,smoothstep(.01,-.03,d.y)); gl_FragColor=vec4(min(c,vec3(12.)),1.);} ` })));
+      fragmentShader: GLSL_SKY + `varying vec3 vD; void main(){ vec3 d=normalize(vD); vec3 c=skyFull(d,2.); vec3 r=skyFull(normalize(vec3(d.x,max(-d.y,.02),d.z)),4.); float f=pow(1.-max(-d.y,0.),4.); vec3 w=mix(${gv(TH.sea.env)},r,.05+.6*f)+${gv(TH.sea.envAdd)}; c=mix(c,w,smoothstep(.01,-.03,d.y)); gl_FragColor=vec4(min(c,vec3(12.)),1.);} ` })));
     const p = new THREE.PMREMGenerator(this.r); const rt = p.fromScene(s, 0, 0.1, 100); p.dispose(); return rt.texture;
   }
 }

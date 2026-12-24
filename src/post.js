@@ -1,6 +1,6 @@
 // 後製：MSAA HDR → 半解析 AO → 速度模糊（相機重投影，主角保持清晰）→ bloom → 光束 → 色調/調色 → FXAA
 import * as THREE from 'three';
-import { FSQ, fsMat, SUN, GLSL_ATMO } from './util.js';
+import { FSQ, fsMat, SUN, GLSL_ATMO } from './util.js'; import { TH, gv, gf } from './theme.js'; const G = TH.post;
 const HF = THREE.HalfFloatType;
 // 粒子/光帶在動態模糊之後才畫，用深度貼圖自行做遮擋與柔邊
 export const FXU = { tD: { value: null }, uRes: { value: new THREE.Vector2(1, 1) } }; export const FXD = `uniform sampler2D tD; uniform vec2 uRes; float occ(){ float d=texture2D(tD,gl_FragCoord.xy/uRes).r; float n=.25,f=9500.; float a=2.*n*f/(f+n-(2.*d-1.)*(f-n)),b=2.*n*f/(f+n-(2.*gl_FragCoord.z-1.)*(f-n)); return smoothstep(-.02,.10,a-b)*smoothstep(.7,2.4,b); }\n`;
@@ -33,11 +33,11 @@ export class Post {
         vec3 gt(vec3 x){ const float P=1.,a=1.05,m=.24,l=.38,c=1.22,b=0.; float l0=((P-m)*l)/a; float S0=m+l0,S1=m+a*l0,C2=(a*P)/(P-S1),CP=-C2/P; vec3 w0=1.-smoothstep(vec3(0.),vec3(m),x),w2=step(vec3(m+l0),x),w1=1.-w0-w2; vec3 T=m*pow(x/m,vec3(c))+b,S=P-(P-S1)*exp(CP*(x-S0)),L=m+a*(x-m); return T*w0+L*w1+S*w2; }
         void main(){ vec2 c0=vUv-.5; float r2=dot(c0,c0); vec2 ca=c0*r2*(.0018+.0035*uBoost); vec3 c; c.r=texture2D(tC,vUv+ca).r; c.g=texture2D(tC,vUv).g; c.b=texture2D(tC,vUv-ca).b;
           vec3 b4=texture2D(tC,vUv+vec2(uTx.x,0.)).rgb+texture2D(tC,vUv-vec2(uTx.x,0.)).rgb+texture2D(tC,vUv+vec2(0.,uTx.y)).rgb+texture2D(tC,vUv-vec2(0.,uTx.y)).rgb; vec3 hp=c-b4*.25; c+=clamp(hp,-.12*(c+.1),.12*(c+.1))*.75; c=max(c,0.);
-          c+=texture2D(tB,vUv).rgb*.060; c+=vec3(1.,.84,.58)*texture2D(tR,vUv).r*uSun.z*.27;
-          c*=1.02; c=gt(c); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(l),c,1.22),0.); 
-          c=mix(c,c*c*(3.-2.*c),.14); c*=mix(vec3(.965,1.,1.045),vec3(1.065,1.012,.905),smoothstep(.10,.78,l)); 
+          c+=texture2D(tB,vUv).rgb*${gf(G.bloom)}; c+=${gv(G.ray)}*texture2D(tR,vUv).r*uSun.z*.27;
+          c*=1.02; c=gt(c); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(mix(vec3(l),c,${gf(G.sat)}),0.); 
+          c=mix(c,c*c*(3.-2.*c),.14); c*=mix(${gv(G.lo)},${gv(G.hi)},smoothstep(.10,.78,l)); 
           if(uSlow>.001){ float e=uSlow*smoothstep(.015,.30,r2); vec3 g=vec3(l)*vec3(1.10,.96,.70); vec2 q=c0*vec2(uRes.x/uRes.y,1.); float rr=length(q),an=atan(q.x,q.y); float tk=smoothstep(.030,.012,abs(fract(an/6.28318*60.+.5)-.5)*rr*.9)*smoothstep(.60,.61,rr)*smoothstep(.66,.65,rr); c=mix(c,g,e*.78); c+=vec3(1.,.72,.28)*tk*uSlow*.35; } // 時間變慢：邊緣褪成舊黃銅色，浮出錶盤刻度
-          c*=1.-r2*.42; c=mix(c,vec3(1.),uFlash); c=pow(clamp(c,0.,1.),vec3(1./2.2)); c+=(ign(gl_FragCoord.xy+fract(uT)*61.)-.5)*.010; gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114))); }`, U),
+          c*=1.-r2*${gf(G.vig)}; c=mix(c,vec3(1.),uFlash); c=pow(clamp(c,0.,1.),vec3(1./2.2)); c+=(ign(gl_FragCoord.xy+fract(uT)*61.)-.5)*.010; gl_FragColor=vec4(c,dot(c,vec3(.299,.587,.114))); }`, U),
       fxaa: fsMat(P + `void main(){ vec2 px=uTx; vec4 M=texture2D(tC,vUv); float a=texture2D(tC,vUv+vec2(-.5,-.5)*px).a,b=texture2D(tC,vUv+vec2(.5,-.5)*px).a,c=texture2D(tC,vUv+vec2(-.5,.5)*px).a,d=texture2D(tC,vUv+vec2(.5,.5)*px).a; float mn=min(M.a,min(min(a,b),min(c,d))),mx=max(M.a,max(max(a,b),max(c,d))); if(mx-mn<max(.05,mx*.12)){gl_FragColor=vec4(M.rgb,1.);return;}
         vec2 dir=vec2(-((a+b)-(c+d)),((a+c)-(b+d))); float rd=max((a+b+c+d)*.03125,.0078); float rc=1./(min(abs(dir.x),abs(dir.y))+rd); dir=clamp(dir*rc,-8.,8.)*px; vec3 A=.5*(texture2D(tC,vUv+dir*(1./3.-.5)).rgb+texture2D(tC,vUv+dir*(2./3.-.5)).rgb); vec3 B=A*.5+.25*(texture2D(tC,vUv-dir*.5).rgb+texture2D(tC,vUv+dir*.5).rgb); float lb=dot(B,vec3(.299,.587,.114)); gl_FragColor=vec4((lb<mn||lb>mx)?A:B,1.); }`, U),
     };
