@@ -20,8 +20,10 @@ export class Boss {
     if (this.s > ms + 34) this.s = ms + 34;
     // 出招：追到身邊才砸得到；血量越低越快，最後一格血會左右連砸
     this.cd -= dt;
-    if (this.cd <= 0 && this.rel(ms) > -34 && ms < this.s1 - 90 && g.state === 'run' && g.path.kind !== 'rail') {
-      const T = this.easy ? 1.05 : .80, lead = Math.max(g.v, 34) * (T + .09), hurt = this.hpMax - this.hp;
+    const T = this.easy ? 1.05 : .80, lead = Math.max(g.v, 34) * (T + .09);
+    // 斷橋前 75 公尺內不砸：在那裡挨一下，速度來不及回來就只能掉海
+    if (this.cd <= 0 && this.rel(ms) > -34 && ms + lead + .28 * g.v < this.s1 - 101 && g.state === 'run' && g.path.kind !== 'rail') {
+      const hurt = this.hpMax - this.hp;
       const at = (d, late = 0) => this.claws.push({ s: ms + lead + late * g.v, d: clamp(d, -4.7, 4.7), t: -late, T, hit: false, down: false, arm: this.n++ % 2, id: this.n });
       const aim = g.d + g.vd * .30; at(aim); if (!this.easy && this.hp === 1) at(aim > 0 ? aim - 4.6 : aim + 4.6, .28);
       this.cd = (this.easy ? 1.8 : 1.5) - hurt * .14;
