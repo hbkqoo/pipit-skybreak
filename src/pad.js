@@ -47,8 +47,8 @@ export class Pads {
   still() { try { this.gp?.vibrationActuator?.reset?.()?.catch?.(() => { }); } catch { /* 同上 */ } this.bz = { t: 0, k: 0 }; }
 }
 // ---------- 按鍵圖示：同一段提示文字寫 {jump}，依目前用的裝置換成鍵盤鍵名或手把圖示
-const KB = { jump: 'Space', trick: 'E', drift: 'E', boost: 'Shift', ability: 'Q', brake: 'S', acc: 'W', pause: 'P', ok: 'Enter', back: 'Esc', easy: 'E', paint: 'Q', help: 'H', board: 'B', again: 'R', home: 'T', mute: 'M', copy: 'C', mapL: '1', mapR: '4', steer: 'A D', hero: '← →', mode: '↑ ↓', select: '← →' };
-const AT = { jump: 0, trick: 1, drift: 1, boost: 2, ability: 3, brake: 6, acc: 7, pause: 9, easy: 2, paint: 3, help: 8, board: 7, copy: 3, mapL: 4, mapR: 5 }, SOLO = { boost: 5, brake: 4, board: null, acc: null, mapL: 4, mapR: 5 };
+const KB = { jump: 'Space', trick: 'E', drift: 'E', boost: 'Shift', ability: 'Q', item: 'F', brake: 'S', acc: 'W', pause: 'P', ok: 'Enter', back: 'Esc', easy: 'E', paint: 'Q', help: 'H', board: 'B', again: 'R', home: 'T', mute: 'M', copy: 'C', mapL: '1', mapR: '4', steer: 'A D', hero: '← →', mode: '↑ ↓', select: '← →' };
+const AT = { jump: 0, trick: 1, drift: 1, boost: 2, ability: 3, item: 4, brake: 6, acc: 7, pause: 9, easy: 2, paint: 3, help: 8, board: 7, copy: 3, mapL: 4, mapR: 5 }, SOLO = { boost: 5, item: 2, brake: 4, board: null, acc: null, mapL: 4, mapR: 5 };
 const TX = { ps: ['', '', '', '', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options'], xb: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu'], sw: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '＋'] }, HALF = { L: ['◀', '▼', '▲', '▶', 'SL', 'SR', '', '', 'L', '−'], R: ['A', 'X', 'B', 'Y', 'SL', 'SR', '', '', 'R', '＋'] };
 const svg = d => `<svg viewBox="-10 -10 20 20" aria-hidden="true">${d}</svg>`, SHAPE = [['叉', '<path d="M-5-5L5 5M5-5L-5 5"/>'], ['圈', '<circle r="5.6"/>'], ['方塊', '<path d="M-5-5H5V5H-5Z"/>'], ['三角', '<path d="M0-6L6 4.6H-6Z"/>']];
 const CROSS = (a, b) => svg(`<path class="c" d="M-3-9H3V-3H9V3H3V9H-3V3H-9V-3H-3Z"/><path class="a" d="${[a, b].map(k => ({ l: 'M-8 0L-4-2.6V2.6Z', r: 'M8 0L4-2.6V2.6Z', u: 'M0-8L-2.6-4H2.6Z', d: 'M0 8L-2.6 4H2.6Z' }[k])).join('')}"/>`);

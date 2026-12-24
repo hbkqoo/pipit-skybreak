@@ -1,7 +1,8 @@
 // 標題選單（模式、角色、地圖、難度、塗裝）、操作說明與手把測試、排行與分享碼。只管畫面與輸入，真正換角色／換關由 main.js 的回呼處理
 import { HEROES, PAINTS, heroById } from './heroes.js'; import { MAPS, mapById, mapIndex } from './maps.js'; import { ls, fmt } from './store.js'; import { daily, dayKey, dayName } from './board.js'; import { keyHtml, fillKeys, refreshKeys, KINDS } from './pad.js';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-export const MODES = [{ id: 'race', name: '對戰', desc: '和三名對手搶第一：可以擦撞、撞飛、跟在後面借尾流' }, { id: 'time', name: '計時', desc: '和幽靈比快，破紀錄就換你當下一個幽靈' }, { id: 'daily', name: '每日挑戰', desc: '' }];
+import { ITEMS } from './dice.js'; import { ICONS, TINT } from './icons.js';
+export const MODES = [{ id: 'race', name: '對戰', desc: '和三名對手搶第一：撞骰子拿道具，也可以把對手撞飛' }, { id: 'time', name: '計時', desc: '和幽靈比快，破紀錄就換你當下一個幽靈' }, { id: 'daily', name: '每日挑戰', desc: '' }];
 const esc = s => String(s).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
 const rgb = c => `rgb(${c.map(x => Math.round(255 * Math.pow(Math.min(1, x), .4545))).join()})`;
 export const ttKey = (easy, hero, map = 'coast') => `tt.${easy ? 'e' : 's'}.${hero}${map === 'coast' ? '' : '.' + map}`, dayStore = (key, easy) => `day.${key}.${easy ? 'e' : 's'}`;
@@ -17,6 +18,7 @@ export class Menu {
   // on：{ change(cfg), start(), sound(name), load(code)→錯誤訊息或空字串, clearFriend(), friend()→載入的朋友紀錄, target()→按開始會去的地圖 }
   constructor(cfg, on, pad) {
     this.cfg = cfg; this.on = on; this.pd = pad; this.open = null; this.nav = new Nav();
+    $('#hit').innerHTML = '<p>對戰模式的路上有一排排骰子，撞到就會轉出一個道具；名次越後面，越容易拿到追趕用的。對手也會撿。</p>' + ITEMS.map(t => `<div style="--c:${TINT[t.id]}"><i><svg viewBox="-24 -24 48 48" aria-hidden="true">${ICONS[t.id]}</svg></i><b>${t.name}</b><span>${t.use}${t.dodge ? `<small>怎麼躲：${t.dodge}</small>` : ''}</span></div>`).join('');
     $('#modes').innerHTML = MODES.map(m => `<button data-mode="${m.id}">${m.name}</button>`).join('');
     $('#heroes').innerHTML = HEROES.map((h, i) => `<button data-hero="${h.id}" aria-label="${h.name} ${h.zh}" style="--i:${i};--c:${rgb(h.pal.OR)};--e:${rgb(h.pal.CR)}"><i></i><b>${h.zh}</b></button>`).join('');
     $('#maps').innerHTML = MAPS.map((m, i) => `<button data-map="${m.id}" aria-label="地圖 ${m.name}"><i style="background-image:url(${mapPic(m.id)})"></i><kbd>${i + 1}</kbd><em></em><b>${m.name}</b><span>${m.line}<small>${m.trap}</small></span></button>`).join('') + '<p id="mapnote"></p>';
@@ -49,8 +51,8 @@ export class Menu {
   }
   // 操作說明：鍵盤與手把兩頁；手把頁會把按到的鍵點亮，順便當測試工具
   tab(t = this.tb) {
-    this.tb = t; const p = this.pd, on = (s, f) => $$(s).forEach(b => b.classList.toggle('on', f(b.dataset))); on('#htabs button', d => d.tab === t); $('#hkb').style.display = t === 'kb' ? '' : 'none'; $('#hpad').style.display = t === 'pad' ? '' : 'none'; on('#vib button', d => (d.vib === '1') === (this.cfg.vib !== false)); on('#gly button', d => d.gly === (this.cfg.glyph || 'auto'));
-    const R = p.half ? [['steer', '轉向（油門自動踩住）', 's'], ['jump', '跳躍，空中再按是衝刺', 0], ['drift', '甩尾，空中是特技', 1], ['ability', '角色能力', 3], ['boost', '噴射', 5], ['brake', '煞車，空中下砸', 4], ['pause', '暫停', 9]] : [['acc', '加速', 7], ['brake', '煞車，空中下砸', 6], ['steer', '轉向（十字鍵也可以）', 's'], ['jump', '跳躍，空中再按是衝刺', 0], ['boost', '噴射', 2], ['mapR', '噴射（另一顆）', 5], ['drift', '甩尾，空中是特技', 1], ['ability', '角色能力', 3], ['pause', '暫停', 9]];
+    this.tb = t; const p = this.pd, on = (s, f) => $$(s).forEach(b => b.classList.toggle('on', f(b.dataset))); on('#htabs button', d => d.tab === t); $('#hkb').style.display = t === 'kb' ? '' : 'none'; $('#hpad').style.display = t === 'pad' ? '' : 'none'; $('#hit').style.display = t === 'item' ? '' : 'none'; on('#vib button', d => (d.vib === '1') === (this.cfg.vib !== false)); on('#gly button', d => d.gly === (this.cfg.glyph || 'auto'));
+    const R = p.half ? [['steer', '轉向（油門自動踩住）', 's'], ['jump', '跳躍，空中再按是衝刺', 0], ['drift', '甩尾，空中是特技', 1], ['ability', '角色能力', 3], ['item', '使用骰子道具', 2], ['boost', '噴射', 5], ['brake', '煞車，空中下砸', 4], ['pause', '暫停', 9]] : [['acc', '加速', 7], ['brake', '煞車，空中下砸', 6], ['steer', '轉向（十字鍵也可以）', 's'], ['jump', '跳躍，空中再按是衝刺', 0], ['boost', '噴射', 2], ['mapR', '噴射（另一顆）', 5], ['drift', '甩尾，空中是特技', 1], ['ability', '角色能力', 3], ['item', '使用骰子道具', 4], ['pause', '暫停', 9]];
     const pk = p.kind === 'kb' ? { kind: this.cfg.glyph && this.cfg.glyph !== 'auto' ? this.cfg.glyph : 'ps', half: '', ok: 0, back: 1 } : p; $('#prow').innerHTML = R.map(([k, n, i]) => `<div data-i="${i}">${keyHtml(k, pk).replace(' data-k=', ' data-x=')}<span>${n}</span></div>`).join(''); $('#pname').innerHTML = p.info && p.live ? `已連接：<b>${esc(p.info.name)}</b>　按按看，按到的那一格會亮` : '還沒偵測到手把：用 USB 接上或藍牙配對後，按一下手把上的任意鍵';
   }
   test(q) { if (this.tb !== 'pad') return; if (this.seen !== q.info) { this.seen = q.info; this.tab(); } for (const e of $$('#prow>div')) { const i = e.dataset.i, on = i === 's' ? Math.abs(q.steer) > .02 : q.down(+i); e.classList.toggle('on', on); if (i === 's') e.style.setProperty('--x', q.steer.toFixed(2)); } }

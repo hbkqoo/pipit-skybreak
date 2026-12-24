@@ -35,5 +35,7 @@ export class Boss {
     this.claws = this.claws.filter(c => c.t < c.T + .95);
     if (ms > this.s1) this.end(g, false);
   }
+  // 被追蹤蜂叮到：等於反擊一次
+  sting(g) { if (!this.active) return; this.hp--; this.flinch = 1.4; g.addStyle('claw', 300, .16); g.emit('bossHit', { hp: this.hp, s: this.s, d: this.side * 8 }); if (this.hp <= 0) this.end(g, true); }
   end(g, dead) { this.over = true; this.dead = dead; this.outT = 0; this.claws = []; if (dead) { g.energy = 1; g.addStyle('boss', 1000); } g.emit('bossOut', { dead }); }
 }

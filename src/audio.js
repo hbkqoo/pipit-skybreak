@@ -24,6 +24,16 @@ export const SYN = {
   no: [.14, .35, () => t => Math.sign(Math.sin(t * TAU * 150)) * .4 * env(t, .002, .04)],
   ui: [.07, .30, () => t => Math.sin(t * TAU * 1250) * env(t, .001, .014)],
   ok: [.24, .35, () => t => Math.sin(t * TAU * (t < .07 ? 880 : 1318.5)) * env(t % .07 + (t < .07 ? 0 : (t - .07) * .8), .002, .07) * (1 - t / .24)],
+  // 骰子道具：滾動、拿到、追蹤蜂起飛與接近的警示、果凍、泡泡、震波、磁力錨
+  roll: [1.05, .42, () => { const n = lp(.4); return t => { let o = 0; for (let i = 0; i < 11; i++) { const q = t - (i * .058 + i * i * .0036); if (q > 0 && q < .06) o += (Math.sin(q * TAU * (1180 + (i * 377) % 640)) * .6 + n(rnd()) * .7) * env(q, .0006, .011) * (1 - i * .045); } return o; }; }],
+  item: [.5, .42, () => t => { let o = 0; [659.25, 987.77, 1318.5].forEach((f, i) => { const q = t - i * .062; if (q > 0) o += (Math.sin(q * TAU * f) + .35 * Math.sin(q * TAU * f * 2)) * env(q, .002, .11) * .42; }); return o; }],
+  bee: [.8, .50, () => { const s = sweep(150, 236, .5, 1), l = lp(.25); return (t, d) => { const a = s(t, d); return l(Math.sign(Math.sin(a)) * .7 + Math.sin(a * 2.01) * .4) * (.72 + .28 * Math.sin(t * TAU * 31)) * Math.min(1, t / .04) * (1 - t / .8) ** .8; }; }],
+  beep: [.10, .30, () => t => (Math.sin(t * TAU * 1568) + .4 * Math.sin(t * TAU * 3136)) * .6 * env(t, .002, .034)],
+  goo: [.42, .62, () => { const s = sweep(330, 95, .16), l = lp(.16); return (t, d) => Math.sin(s(t, d) + Math.sin(t * TAU * 24) * 1.6) * env(t, .004, .10) * .8 + l(rnd()) * env(t, .002, .05) * 1.5 + Math.sin(t * TAU * (150 + 420 * t)) * env(Math.max(0, t - .16), .01, .05) * .45; }],
+  bubble: [.5, .46, () => { const s = sweep(260, 920, .30, 1); return (t, d) => Math.sin(s(t, d)) * Math.min(1, t / .03) * (1 - t / .5) ** 1.3 * (.75 + .25 * Math.sin(t * TAU * 17)) + Math.sin(t * TAU * 1865) * env(Math.max(0, t - .24), .004, .08) * .28; }],
+  pop: [.18, .62, () => { const s = sweep(520, 1500, .035), h = hp(.3); return (t, d) => Math.sin(s(t, d)) * env(t, .0008, .026) + h(rnd()) * env(t, .0006, .014) * .9; }],
+  wave: [.85, .74, () => { const s = sweep(210, 38, .42), l = lp(.09); return (t, d) => Math.sin(s(t, d)) * env(t, .003, .24) + l(rnd()) * 2.4 * Math.min(1, t / .05) * (1 - t / .85) ** 2 + Math.sin(t * TAU * 730 + Math.sin(t * 60) * 3) * env(t, .002, .10) * .22; }],
+  anchor: [.7, .58, () => t => { let o = 0; for (const [q, v] of [[t, 1], [t - .11, .55]]) if (q > 0) o += (Math.sin(q * TAU * 247) + .7 * Math.sin(q * TAU * 671) + .5 * Math.sin(q * TAU * 1123)) * env(q, .001, .10) * .42 * v; return o + Math.sin(t * TAU * 62) * (.6 + .4 * Math.sin(t * TAU * 11)) * Math.min(1, t / .08) * (1 - t / .7) * .42; }],
   fall: [1.1, .42, () => { const s = sweep(1750, 340, 1.0, 1), n = lp(.3); return (t, d) => (Math.sin(s(t, d) + Math.sin(t * 44) * .5) * .55 + n(rnd()) * .5) * Math.min(1, t / .35) * Math.min(1, (1.1 - t) / .09); }],
   // 各地圖的打擊樂：火山大鼓與鼓邊、雪祭搖鈴、夜市木魚與小鈸。都沒有明確音高，不會和配樂打架
   taiko: [.55, .50, () => { const s = sweep(104, 58, .10), n = lp(.28); return (t, d) => Math.sin(s(t, d)) * env(t, .002, .17) + n(rnd()) * env(t, .0008, .018) * .9; }],

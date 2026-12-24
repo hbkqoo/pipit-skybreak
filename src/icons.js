@@ -1,0 +1,14 @@
+// 道具圖示與骰子點數（SVG 內容，畫布 -24～24）。造型是自己畫的，顏色和骰子的六面一致
+// 六面的顏色就是六種道具的顏色：骰子、道具格、說明頁共用
+export const TINT = { bee: '#ffb01f', goo: '#5fd94a', bubble: '#37c3ff', wave: '#a06bff', jet: '#ff6a24', anchor: '#ff3f74' };
+const W = 'stroke="#2a1c10" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"';
+export const ICONS = {
+  bee: `<g ${W}><ellipse cx="-6" cy="-12" rx="7" ry="10" fill="#d9f4ff" transform="rotate(-24 -6 -12)"/><ellipse cx="8" cy="-12" rx="7" ry="10" fill="#d9f4ff" transform="rotate(20 8 -12)"/><path d="M17 4L23 7L17 10Z" fill="#8d95a6"/><ellipse cx="1" cy="6" rx="17" ry="12" fill="#ffb01f"/><path d="M-3-5.500V17.500M5-5.500V17.500M12-3V15" fill="none" stroke-width="4"/><circle cx="-10" cy="3.500" r="3.200" fill="#19c9c9"/><path d="M-13-4C-15-9-18-10-20-10" fill="none"/></g>`,
+  goo: `<g ${W}><path d="M-21 10C-22 3-15 3-14-2C-13-9-9-15-2-14C5-14 7-9 10-5C13-1 21 0 21 8C21 15 13 14 9 16C4 19-3 15-8 17C-14 19-20 16-21 10Z" fill="#5fd94a"/><path d="M-7-7C-5-9.500-2-10 0-9.500" fill="none" stroke="#eaffdf" stroke-width="3.400"/><circle cx="16" cy="-12" r="3.600" fill="#5fd94a"/><circle cx="-17" cy="-9" r="2.600" fill="#5fd94a"/></g>`,
+  bubble: `<circle r="19" fill="#bdeeff" ${W}/><circle r="14.500" fill="none" stroke="#37c3ff" stroke-width="4"/><path d="M-12-6C-10-11-6-13-2-13.500" fill="none" stroke="#fff" stroke-width="4.600" stroke-linecap="round"/><circle cx="8" cy="9" r="2.600" fill="#fff"/>`,
+  wave: `<g fill="none" stroke-linecap="round"><g stroke="#2a1c10" stroke-width="8.500"><path d="M-20 13A21 21 0 0 1 20 13M-12.500 13A13 13 0 0 1 12.500 13"/></g><g stroke="#a06bff" stroke-width="4.600"><path d="M-20 13A21 21 0 0 1 20 13M-12.500 13A13 13 0 0 1 12.500 13"/></g></g><circle cy="12.500" r="5" fill="#ffd34d" ${W}/><path d="M0-22V-14M-17-15L-12-9.500M17-15L12-9.500" stroke="#2a1c10" stroke-width="3" stroke-linecap="round"/>`,
+  jet: `<g ${W}><path d="M0-22C3-13 14-8 14 5C14 14 8 20 0 20C-8 20-14 14-14 5C-14-1-10-4-9-9C-6-7-5-5-4-3C-2-8-3-15 0-22Z" fill="#ff6a24"/><path d="M1-4C3 1 8 4 8 10C8 15 5 18 0 18C-5 18-8 15-8 10C-8 6-5 5-4 2C-2 3-1 4 0 5C1 2 0-1 1-4Z" fill="#ffd34d" stroke-width="1.600"/></g>`,
+  anchor: `<g transform="rotate(180)"><path d="M-17-13V2A17 17 0 0 0 17 2V-13H7V2A7 7 0 0 1-7 2V-13Z" fill="#ff3f74" ${W}/><path d="M-17-13H-7V-5H-17ZM7-13H17V-5H7Z" fill="#eef2f8" ${W}/></g><path d="M-12 18V22M12 18V22M0 9V19M-4 15L0 19.500L4 15" fill="none" stroke="#2a1c10" stroke-width="2.600" stroke-linecap="round"/>`
+};
+const P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+export const PIPS = n => P[n].map(([x, y]) => `<circle class="pip" cx="${x * 12}" cy="${y * 12}" r="${n === 1 ? 7 : 4.8}"/>`).join('');
