@@ -1,4 +1,4 @@
-// 沿途事件：貼海段間歇泉、衝刺段倒塌的發射塔。只影響畫面與聲音，不碰物理；時機依主角到達時間推算
+// 沿途事件：貼海段外側的間歇泉（滑翔機可以借力）、衝刺段倒塌的發射塔。塔的時機由 game.tw 決定，砸下後 game.js 會開放斜坡
 import * as THREE from 'three'; import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { frameAt, newFrame } from './path.js'; import { col } from './track.js'; import { clamp } from './util.js'; const V3 = THREE.Vector3;
 export class SetPieces {
@@ -16,5 +16,6 @@ export class SetPieces {
   reset() { this.t = -1; this.hit = false; this.pose(0); for (const g of this.geysers) g.t = -1; }
   update(dt, game, fx, on) {
     const ms = game.mainS, v = Math.max(30, game.v), run = game.state === 'run'; for (const g of this.geysers) { if (g.t < 0) { if (run && ms > g.s - 48 - v * .95 && ms < g.s - 10) { g.t = 0; on('geyser', g.p); } } else if (g.t < 1.7) { g.t += dt; const n = g.t < 1.35 ? 330 * dt + fx.r() : 0; for (let i = 0; i < Math.floor(n); i++) { const a = fx.r() * 6.283, q = fx.r(); const pow = Math.min(1, .45 + g.t * 1.6), jet = fx.r() < .72, sh = fx.r.range(.62, 1); fx.emit(fx.B, g.p.clone().add(new V3(Math.cos(a) * q * (jet ? .9 : 1.6), 0, Math.sin(a) * q * (jet ? .9 : 1.6))), new V3(fx.r.gauss() * (jet ? 2.6 : 1.5), fx.r.range(jet ? 22 : 12, jet ? 42 : 30) * pow, fx.r.gauss() * (jet ? 2.6 : 1.5)), jet ? fx.r.range(.10, .30) : fx.r.range(.7, 1.5), fx.r.range(1.0, 1.7), jet ? [.86 * sh, 1.0 * sh, 1.04 * sh, .85] : [.90, 1, 1.03, .26], jet ? 1 : 3, 25, .2, jet ? .12 : 1.5); } } else if (ms < g.s - 200) g.t = -1; }
-    const d = this.ts - ms; if (this.t < 0) { if (d < -20 && d > -900) { this.t = 99; this.hit = true; this.pose(this.max); } else if (run && d > 0 && d < v * (this.T + .22)) { this.t = 0; on('creak', this.pv.position); } } else if (this.t < 90) { this.t += dt; const k = this.t / this.T; if (k < 1) this.pose(this.max * Math.pow(k, 2.5)); else { const q = this.t - this.T; this.pose(this.max * (1 - .045 * Math.abs(Math.sin(q * 7)) * Math.exp(-q * 3.2))); if (!this.hit) { this.hit = true; this.arm.updateMatrixWorld(true); on('crash', this.arm.localToWorld(new V3(0, 51, 0))); on('dust', this.arm.localToWorld(new V3(0, 0, 0))); } } } else if (d > 300) this.reset(); void clamp; }
+    // 塔：-1 還沒開始、0..T 倒下、之後停在殘塔上微微彈動
+    const a = game.tw, T = this.T; if (a < 0) { this.pose(ms > this.ts + 20 ? this.max : 0); this.hit = false; } else { if (this.t < 0) on('creak', this.pv.position); if (a < T) this.pose(this.max * Math.pow(a / T, 2.5)); else { const q = a - T; this.pose(this.max * (1 - .045 * Math.abs(Math.sin(q * 7)) * Math.exp(-q * 3.2))); if (!this.hit) { this.hit = true; this.arm.updateMatrixWorld(true); on('crash', this.arm.localToWorld(new V3(0, 51, 0))); on('dust', this.arm.localToWorld(new V3(0, 0, 0))); } } } this.t = a; void clamp; }
 }
