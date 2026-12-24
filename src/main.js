@@ -4,7 +4,7 @@ import { SunLight } from './SunLight3.js';
 import { installFog, SUN, clamp, lerp, damp, smooth, noise3, pending, rng } from './util.js';
 import { buildMain, frameAt, newFrame } from './path.js';
 import { Sky } from './sky.js'; import { Ocean } from './ocean.js'; import { Post } from './post.js';
-import { buildWorld } from './world.js'; import { Character } from './character.js'; import { Game, Autopilot, buildLevel } from './game.js';
+import { buildWorld } from './world.js'; import { makeHero, Tongue } from './heroview.js'; import { HEROES, PAINTS, heroById } from './heroes.js'; import { Game, Autopilot, buildLevel } from './game.js';
 import { ItemView, FX, Ghost } from './view.js'; import { Sound } from './audio.js'; import { SetPieces } from './setpiece.js'; import { RD, newRec, record } from './rival.js'; import { windU } from './flora.js';
 const $ = s => document.querySelector(s), V3 = THREE.Vector3, P = new URLSearchParams(location.search);
 installFog(); THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('#define SUN_LIGHT_CASCADES 2', '#define SUN_LIGHT_CASCADES 3');
@@ -18,8 +18,11 @@ const main = buildMain(), level = buildLevel(main), game = new Game(main, level)
 const sky = new Sky(R, scene); scene.environment = sky.envMap(); scene.environmentIntensity = .84;
 const ocean = new Ocean(R, scene); const world = buildWorld(scene, main, level, ocean, +(P.get('q') || 1)); ocean.bakeShore();
 const sets = new SetPieces(scene, main, world.M, world.groundY); const onSet = (k, q) => { if (k === 'geyser') { snd.play('splash', .5, 1.25); } else if (k === 'creak') { snd.play('smash', .5, .55); fx.burst(q, new V3(), 30, 9, [.8, .74, .66, .5], 1.1, 1.3, 3, 6, fx.B); } else if (k === 'crash') { snd.play('smash', 1, .5); snd.play('land', 1, .6); camS.shake = Math.max(camS.shake, 1); fx.burst(q, new V3(), 60, 16, FIRE, .12, 1.1); fx.burst(q, new V3(0, -3, 0), 40, 10, [.82, .76, .68, .5], 1.4, 1.5, 3, 8, fx.B); } else fx.burst(q, new V3(), 24, 9, [.82, .76, .68, .45], 1.2, 1.2, 3, 6, fx.B); };
-const items = new ItemView(scene, level, world.M), fx = new FX(new THREE.Scene()), ch = new Character(); ch.addTo(scene);
-Object.assign(G, { sets, game, cam, scene, R, post, main, level, ch, fx, world, ocean, sky, sun, snd });
+const items = new ItemView(scene, level, world.M), fx = new FX(new THREE.Scene()), tongue = new Tongue(scene);
+// ---------- 角色模型：用到才建，換角色時換掉場景裡的那一個
+const models = {}; const model = id => models[id] ??= makeHero(id); let ch = model('pipit'); ch.addTo(scene);
+function setModel(id, paint = 'base') { const n = model(id); if (n !== ch) { ch.remove(); ch = n; ch.addTo(scene); ch.resetCloth(); } ch.setPaint(PAINTS.find(q => q.id === paint)?.pal); return ch; }
+Object.assign(G, { sets, game, cam, scene, R, post, main, level, fx, world, ocean, sky, sun, snd, setModel, get ch() { return ch; } });
 // ---------- 輸入
 const K = {}; let edgeJ = false, edgeS = false, edgeT = false, paused = false, started = false; const MAP = { KeyW: 'acc', ArrowUp: 'acc', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', Space: 'jump', ShiftLeft: 'boost', ShiftRight: 'boost', KeyJ: 'boost', KeyE: 'drift', KeyK: 'drift', KeyL: 'drift' };
 addEventListener('keydown', e => { const k = MAP[e.code]; if (k) { e.preventDefault(); if (!K[k]) { if (k === 'jump') edgeJ = true; if (k === 'brake') edgeS = true; if (k === 'drift') edgeT = true; } K[k] = true; } if (e.repeat) return; if (!started && (e.code === 'Enter' || e.code === 'Space') && G.ready) begin(); else if (e.code === 'KeyR' || (e.code === 'Enter' && game.state === 'done')) restart(); else if (e.code === 'KeyG') { gMode = (gMode + 1) % 3; pickGhost(); note(['幽靈：目前目標', '幽靈：自己的最佳', '幽靈：關閉'][gMode], 1.4); } else if (e.code === 'KeyM') snd.setMute(!snd.mute); else if (e.code === 'KeyP' || e.code === 'Escape') { paused = !paused; $('#sub').textContent = paused ? '暫停中，按 P 繼續' : ''; $('#sub').style.opacity = paused ? 1 : 0; } });
