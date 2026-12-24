@@ -1,7 +1,7 @@
 // 即時跑完全程，不跳點：node tools/fullrun.mjs auto|keys [寬x高]（PORT 可改）
 // auto＝?autoplay=1 自動駕駛；keys＝從標題按 Enter，之後全部用瀏覽器真實鍵盤事件（決策借用自動駕駛，只能測開發伺服器）
-import { chromium } from 'playwright-core'; const mode = process.argv[2] || 'auto', [w, h] = (process.argv[3] || '1280x720').split('x').map(Number), port = process.env.PORT || 5188;
-const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'] }); const p = await b.newPage({ viewport: { width: w, height: h } });
+import { launch } from './browser.mjs'; const mode = process.argv[2] || 'auto', [w, h] = (process.argv[3] || '1280x720').split('x').map(Number), port = process.env.PORT || 5188;
+const b = await launch(); const p = await b.newPage({ viewport: { width: w, height: h } });
 const errs = []; p.on('console', m => ['error', 'warning'].includes(m.type()) && errs.push(m.type() + ' ' + m.text().slice(0, 300))); p.on('pageerror', e => errs.push('page ' + e.message)); p.on('requestfailed', r => errs.push('req ' + r.url())); p.on('response', r => r.status() >= 400 && errs.push(r.status() + ' ' + r.url()));
 await p.goto(`http://127.0.0.1:${port}/${mode === 'auto' ? '?autoplay=1' : ''}`); await p.waitForFunction('window.__g&&__g.ready', null, { timeout: 90000 }); console.log(mode, w + 'x' + h, await p.evaluate(() => __g.gpu + ' 畫布 ' + __g.R.domElement.width + 'x' + __g.R.domElement.height));
 if (mode === 'keys') { await p.waitForTimeout(600); await p.keyboard.press('Enter'); }

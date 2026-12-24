@@ -1,7 +1,7 @@
 // 逐格錄影（無聲）：node tools/record.mjs 起始格 結束格 [寬x高]，30 fps，自動駕駛；分段同時跑再用 ffmpeg 接起來
-import { chromium } from 'playwright-core';
+import { launch } from './browser.mjs';
 const [a, z] = process.argv.slice(2, 4).map(Number), [w, h] = (process.argv[4] || '1280x720').split('x').map(Number);
-const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+const b = await launch();
 const p = await b.newPage({ viewport: { width: w, height: h } }); p.on('pageerror', e => console.log('ERR', e.message)); p.on('console', m => m.type() === 'error' && console.log('ERR', m.text()));
 await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*{transition:none!important}'; document.head.append(s); }));
 await p.goto(`http://127.0.0.1:${process.env.PORT || 5189}/?manual=1&autoplay=1`); await p.waitForFunction('window.__g&&__g.ready', null, { timeout: 90000 });

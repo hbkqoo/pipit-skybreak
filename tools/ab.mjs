@@ -1,6 +1,6 @@
 // 新舊版交錯量 1440p：node tools/ab.mjs 舊埠,新埠 取樣點,逗號分隔 輪數（同一瀏覽器輪流量，別人占用 GPU 時比 perf.mjs 可靠）
-import { chromium } from 'playwright-core';
-const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+import { launch } from './browser.mjs';
+const b = await launch();
 const V = process.argv[2].split(','), pts = process.argv[3].split(',').map(Number), N = +(process.argv[4] || 8);
 const P = await Promise.all(V.map(async v => { const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); await p.goto(`http://127.0.0.1:${v}/?manual=1&res=2560x1440`); await p.waitForFunction('window.__g&&__g.ready', null, { timeout: 90000 }); return { v, p }; }));
 const med = a => a.sort((x, y) => x - y)[a.length >> 1];

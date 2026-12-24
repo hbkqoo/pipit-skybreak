@@ -1,7 +1,7 @@
 // 截圖：node tools/shot.mjs 輸出前綴 'JSON 陣列' [寬x高]。每項 {n,s,v,t,free,js,hud}
-import { chromium } from 'playwright-core'; import fs from 'fs';
+import { launch } from './browser.mjs'; import fs from 'fs';
 const [, , pre, spec, res = '1600x900', q = ''] = process.argv; const [w, h] = res.split('x').map(Number); fs.mkdirSync('shots', { recursive: true });
-const b = await chromium.launch({ executablePath: process.env.HOME + '/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome', args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'] });
+const b = await launch();
 const p = await b.newPage({ viewport: { width: w, height: h } }); p.on('console', m => { if (['error', 'warning', 'info'].includes(m.type())) console.log(m.type(), m.text().slice(0, 1500)); }); p.on('pageerror', e => console.log('PAGEERR', e.stack.slice(0, 900)));
 await p.addInitScript(() => addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '*{transition:none!important}'; document.head.append(s); })); const t0 = Date.now(); await p.goto(`http://127.0.0.1:${process.env.PORT || 5188}/?manual=1&res=${res}${q}`); try { await p.waitForFunction('window.__g&&(__g.ready||__g.errs.length)', null, { timeout: 90000 }); } catch (e) { console.log('timeout'); }
 console.log('load', Date.now() - t0, 'gpu', await p.evaluate('__g.gpu'), 'errs', await p.evaluate('__g.errs'));
