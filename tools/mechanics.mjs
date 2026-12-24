@@ -2,7 +2,7 @@
 // node tools/mechanics.mjs          全部檢查，有一條不過就以離開碼 1 結束
 // node tools/mechanics.mjs balance  六個角色 × 兩種難度的完賽比較
 import { buildMain, frameAt, newFrame } from '../src/path.js'; import { Game, Autopilot, buildLevel, MODS } from '../src/game.js'; import { HEROES } from '../src/heroes.js';
-const m = buildMain(), M = m.marks, dt = 1 / 120; let bad = 0, n = 0;
+const m = buildMain(process.env.MAP), M = m.marks, dt = 1 / 120; let bad = 0, n = 0;
 const ok = (name, pass, info = '') => { n++; if (!pass) bad++; console.log((pass ? '  過 ' : '✗ 失敗 ') + name + (info !== '' ? '　' + info : '')); };
 const mk = (opt = {}, lopt = {}) => { const g = new Game(m, buildLevel(m, lopt), opt); g.state = 'run'; return g; };
 // 從 s 起跑，fn 每步給輸入；回傳事件清單

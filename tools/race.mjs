@@ -1,7 +1,7 @@
 // 真對手與分享碼的驗證（不開瀏覽器，約 20 秒）：node tools/race.mjs [每種玩家跑幾場]
 // 1. 不同程度的「玩家」各跑幾場，看名次分布與差距；2. 分享碼來回轉換的誤差與防呆；3. 每日關卡每天都能跑完
 import { buildMain } from '../src/path.js'; import { Game, Autopilot, buildLevel, MODS } from '../src/game.js'; import { Race } from '../src/race.js'; import { newRec, record } from '../src/rival.js'; import { encode, decode, daily, points, insert, dayKey } from '../src/board.js'; import { HEROES } from '../src/heroes.js'; import { rng } from '../src/util.js';
-const main = buildMain(), N = +(process.argv[2] || 4), only = process.argv[3], H = 1 / 120; // 第二個參數：std、easy 或 rest，只跑其中一部分（可以平行）
+const main = buildMain(process.env.MAP), N = +(process.argv[2] || 4), only = process.argv[3], H = 1 / 120; // 第二個參數：std、easy 或 rest，只跑其中一部分（可以平行）
 let fail = 0; const ok = (n, c, x = '') => { if (!c) fail++; console.log((c ? '✓ ' : '✗ ') + n, x); };
 const level = buildLevel(main), IDS = HEROES.map(h => h.id).filter(i => i !== 'pipit');
 // 玩家程度：全力、會用一點噴射、不噴射、還會偶爾撞東西

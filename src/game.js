@@ -1,11 +1,14 @@
 // 玩法核心：固定 120 Hz 步進；地面用賽道座標 (s,d)，空中用世界座標彈道並投影回最近的路徑
 import { frameAt, newFrame, buildRail, sm } from './path.js';
 import { rng, clamp, lerp, damp, smooth } from './util.js';
-import { heroById } from './heroes.js'; import { Boss } from './boss.js';
+import { heroById } from './heroes.js'; import { Boss } from './boss.js'; import { mapById } from './maps.js';
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const nz = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 export const TUNE = { vMax: 54, vBoost: 86, gUp: 30, gCut: 60, gDown: 44, jump: 15.5, slope: 22, cent: .15, acc: 1, turn: 1 };
 export const CHECK = s => 0;
+// 火山彈：T 秒後落地，之後 hot 秒內踩到都算；雷射：每 P 秒換邊，換邊前 warn 秒閃燈
+export const BOMB = { T: 1.15, hot: .5, r: 2.3 }, LASER = { P: 2.2, warn: .5, h: 2.5 };
+export const laserSide = (o, wt) => Math.floor((wt + o.ph) / LASER.P) % 2 ? 1 : -1; // 1＝擋右半邊
 // 每日挑戰的特殊規則：每天由日期種子抽一條
 export const MODS = [
   { id: 'moon', name: '低重力', desc: '跳得更高、落得更慢' }, { id: 'storm', name: '水雷風暴', desc: '所有水雷都會左右游走' }, { id: 'turbo', name: '極速日', desc: '所有角色極速提高' },
@@ -17,24 +20,32 @@ function shuffle(items, main, seed) {
   for (const row of rows(items.mines, 4)) { if (row[0].mv) { row[0].ph = q() * 6.28; continue; } const L = pick(Math.min(2, row.length)); row.forEach((o, i) => { o.d = o.d0 = L[i % L.length] + (q() - .5) * .8; }); if (row.length === 1 && q() < .35) { row[0].d = row[0].d0 = 0; row[0].mv = 4.2; } }
   for (const row of rows(items.crates, 1)) { const w = 1.65 * (row.length - 1), d = lerp(-5.2, 5.2 - w, q()); row.forEach((o, i) => { o.d = d + i * 1.65; }); }
   for (const row of rows(items.drones, 30)) { const k = q() < .5 ? -1 : 1, sh = (q() - .5) * 2; for (const o of row) o.d = clamp(o.d * k + sh, -4.6, 4.6); }
+  for (const o of items.bombs) o.d = clamp(o.d * (q() < .5 ? -1 : 1) + (q() - .5) * 1.6, -4.2, 4.2); for (const o of items.lasers) o.ph += q() * LASER.P * 2;
   let flip = 1, seg = -1; for (const o of items.cogs) { if (o.path !== main) continue; const k = Math.floor(o.s / 240); if (k !== seg) { seg = k; flip = q() < .5 ? -1 : 1; } o.d *= flip; }
-  const bad = s => main.loops.some(l => s > l.s0 - 120 && s < l.s1 + 20) || main.gaps.some(g => s > g[0] - 140 && s < g[1] + 40) || [...items.springs, ...items.vents, ...items.pads].some(o => Math.abs(o.s - s) < 34) || [...items.mines, ...items.crates].some(o => Math.abs(o.s - s) < 26) || s > main.marks.wall + 330;
+  const bad = s => main.loops.some(l => s > l.s0 - 120 && s < l.s1 + 20) || main.gaps.some(g => s > g[0] - 140 && s < g[1] + 40) || [...items.springs, ...items.vents, ...items.pads].some(o => Math.abs(o.s - s) < 34) || [...items.mines, ...items.crates, ...items.lasers, ...items.bombs].some(o => Math.abs(o.s - s) < 26) || s > main.marks.wall + 330;
   for (let i = 0, n = 0; i < 80 && n < 7; i++) { const s = lerp(320, main.marks.wall + 320, q()); if (bad(s)) continue; const mv = q() < .4; items.mines.push({ path: main, s, d: mv ? 0 : (q() - .5) * 9, d0: 0, h: 0, mv: mv ? 4.3 : 0, ph: q() * 6.28 }); const o = items.mines[items.mines.length - 1]; o.d0 = o.d; n++; }
 }
 export function buildLevel(main, opt = {}) {
-  const r = rng(77), M = main.marks, items = { cogs: [], pads: [], springs: [], mines: [], crates: [], drones: [], checks: [], feathers: [], sparks: [], gates: [], vents: [], ramps: [] }; const L = main.L;
-  const rails = [
-    buildRail(main, M.rails + 30, M.dish - 90, (t) => ({ d: -3.1, h: lerp(2.6, 6.2, sm(Math.min(1, t * 4))) - 2.6 * sm(clamp((t - .85) / .15)) }), 'railA'),
-    buildRail(main, M.rails + 60, M.dish - 120, (t) => ({ d: 3.1, h: lerp(2.6, 6.2, sm(Math.min(1, t * 4))) - 2.6 * sm(clamp((t - .85) / .15)) }), 'railB'),
-    buildRail(main, M.gap1 - 34, M.gap1 + 100, (t) => ({ d: 5.0, h: .9 + Math.sin(t * Math.PI) * 5.5 }), 'railC'),
-    buildRail(main, M.gap2 - 30, M.gap2 + 130, (t) => ({ d: -5.0, h: .9 + Math.sin(t * Math.PI) * 6.5 }), 'railD'),
+  // 段名不存在時里程會是 NaN，最後統一濾掉，所以同一份擺放規則可以給每張地圖用（地圖少了哪個模組，那一段的東西就不會出現）
+  const or = o => new Proxy(o, { get: (t, k) => t[k] ?? NaN }), M = or(main.marks), E = or(main.ends), map = mapById(main.map);
+  const r = rng(77), items = { cogs: [], pads: [], springs: [], mines: [], crates: [], drones: [], checks: [], feathers: [], sparks: [], gates: [], vents: [], ramps: [], bombs: [], lasers: [] };
+  const aL1 = E.loop1 + 90, aRl = M.rails + 540, aDs = E.dish + 100, aL3 = E.loop3 + 110; // 各模組的收尾點：不論後面接哪一段都一樣
+  const R = {}, rail = (id, a, b, fn) => { if (Number.isFinite(a + b)) R[id] = buildRail(main, a, b, fn, id); };
+    rail('railA', M.rails + 30, aRl - 90, (t) => ({ d: -3.1, h: lerp(2.6, 6.2, sm(Math.min(1, t * 4))) - 2.6 * sm(clamp((t - .85) / .15)) }));
+    rail('railB', M.rails + 60, aRl - 120, (t) => ({ d: 3.1, h: lerp(2.6, 6.2, sm(Math.min(1, t * 4))) - 2.6 * sm(clamp((t - .85) / .15)) }));
+    rail('railC', M.gap1 - 34, M.gap1 + 100, (t) => ({ d: 5.0, h: .9 + Math.sin(t * Math.PI) * 5.5 }));
+    rail('railD', M.gap2 - 30, M.gap2 + 130, (t) => ({ d: -5.0, h: .9 + Math.sin(t * Math.PI) * 6.5 }));
     // 高路：要踩到路邊彈簧才上得去，換來避開障礙、較高極速與風羽
-    buildRail(main, M.slalom + 24, M.slalom + 188, (t) => ({ d: 5.2 - 4.2 * sm(clamp(t * 1.6 - .3)), h: lerp(2.6, 6.4, sm(Math.min(1, t * 3))) - 3.0 * sm(clamp((t - .8) / .2)) }), 'railE'),
-    buildRail(main, M.skim + 96, M.skim + 424, (t) => ({ d: 4.4 * Math.cos(t * Math.PI * 3), h: lerp(2.6, 7.4, sm(Math.min(1, t * 4))) - 3.4 * sm(clamp((t - .85) / .15)) }), 'railF'),
-    buildRail(main, M.dish + 40, M.dish + 560, (t) => { const k = sm(clamp(t * 5 - .5)) * (1 - sm(clamp(t * 6 - 5))); return { d: 3.1 + 5.6 * k, h: lerp(2.6, 5.2, sm(Math.min(1, t * 4))) + 4.2 * k - 2.2 * sm(clamp((t - .88) / .12)) }; }, 'railG'),
+    rail('railE', M.slalom + 24, M.slalom + 188, (t) => ({ d: 5.2 - 4.2 * sm(clamp(t * 1.6 - .3)), h: lerp(2.6, 6.4, sm(Math.min(1, t * 3))) - 3.0 * sm(clamp((t - .8) / .2)) }));
+    rail('railF', M.skim + 96, M.skim + 424, (t) => ({ d: 4.4 * Math.cos(t * Math.PI * 3), h: lerp(2.6, 7.4, sm(Math.min(1, t * 4))) - 3.4 * sm(clamp((t - .85) / .15)) }));
+    rail('railG', M.dish + 40, M.dish + 560, (t) => { const k = sm(clamp(t * 5 - .5)) * (1 - sm(clamp(t * 6 - 5))); return { d: 3.1 + 5.6 * k, h: lerp(2.6, 5.2, sm(Math.min(1, t * 4))) + 4.2 * k - 2.2 * sm(clamp((t - .88) / .12)) }; });
     // 倒塔捷徑：只有趕在斜坡滑落前衝上去才到得了，一路跨過第二座斷橋
-    buildRail(main, M.sprint + 135, M.gap2 + 112, (t) => ({ d: lerp(-3.6, 3.6, sm(clamp(t * 2 - .4))), h: lerp(2.6, 6, sm(Math.min(1, t * 5))) - 3.2 * sm(clamp((t - .86) / .14)) }), 'railH'),
-  ];
+    rail('railH', M.sprint + 135, M.gap2 + 112, (t) => ({ d: lerp(-3.6, 3.6, sm(clamp(t * 2 - .4))), h: lerp(2.6, 6, sm(Math.min(1, t * 5))) - 3.2 * sm(clamp((t - .86) / .14)) }));
+    // 招牌段的專屬滑軌：火山＝龍的脊椎上、雪祭＝滑道外側的拐杖糖、夜市＝第二個螺旋之後的燈串
+    rail('railI', M.crater + 44, M.crater + 424, (t) => ({ d: lerp(4.2, 0, sm(clamp(t * 5))), h: lerp(2.6, 13.4, sm(clamp(t * 4.2))) - 9.6 * sm(clamp((t - .80) / .20)) }));
+    rail('railJ', M.glacier + 78, M.glacier + 432, (t) => ({ d: 5.6 * Math.cos(t * Math.PI * 2), h: lerp(2.6, 5.8, sm(clamp(t * 5))) - 2.6 * sm(clamp((t - .86) / .14)) }));
+    rail('railK', E.cork2 + 26, E.cork2 + 198, (t) => ({ d: lerp(3.6, -3.6, sm(clamp(t * 1.5 - .2))), h: lerp(2.6, 6.8, sm(clamp(t * 4))) - 3.4 * sm(clamp((t - .82) / .18)) }));
+  const rails = Object.values(R), ri = id => rails.indexOf(R[id]);
   const line = (s0, n, gap, d0, d1 = d0, h = 1.05, arc = 0, path = main) => { for (let i = 0; i < n; i++) { const t = n > 1 ? i / (n - 1) : 0; items.cogs.push({ path, s: s0 + i * gap, d: lerp(d0, d1, sm(t)), h: h + arc * Math.sin(t * Math.PI) }); } };
   const pad = (s, d = 0) => items.pads.push({ path: main, s, d }); const mine = (s, d, mv = 0) => items.mines.push({ path: main, s, d, d0: d, h: 0, mv, ph: s * .37 }); const crate = (s, d, n = 1) => { for (let i = 0; i < n; i++) items.crates.push({ path: main, s, d: d + i * 1.65, h: 0, rot: r() * .5 - .25 }); }; const drone = (s, d, h) => items.drones.push({ path: main, s, d, h, ph: r() * 6 }); const spring = (s, d, pw = 24) => items.springs.push({ path: main, s, d, pw });
   // A 起步
@@ -44,20 +55,20 @@ export function buildLevel(main, opt = {}) {
   line(M.falls + 20, 12, 7, -3, -4.5); mine(M.falls + 130, 0); mine(M.falls + 150, 4); drone(M.falls + 180, -2, 3.4); drone(M.falls + 200, 0, 3.8); drone(M.falls + 220, 2, 4.2); line(M.falls + 232, 8, 7, 4, -2); pad(M.falls + 300, -2);
   // slalom
   { const b = M.slalom; crate(b + 30, -5.2, 3); line(b + 18, 5, 6, 3.6); crate(b + 75, .4, 3); line(b + 62, 5, 6, -3.6); mine(b + 118, -4); mine(b + 118, 0); line(b + 106, 5, 6, 4); mine(b + 160, 4); mine(b + 160, 0); line(b + 148, 5, 6, -4); pad(b + 205, 0); }
-  line(M.gap1 - 14, 14, 7.5, 0, 0, 2.4, 5.2); for (let i = 0; i < 12; i++) items.cogs.push({ path: rails[2], s: 14 + i * 9, d: 0, h: .95 }); line(M.gap1 + 120, 8, 6, -3, 3);
+  line(M.gap1 - 14, 14, 7.5, 0, 0, 2.4, 5.2); for (let i = 0; i < 12; i++) items.cogs.push({ path: R.railC, s: 14 + i * 9, d: 0, h: .95 }); line(M.gap1 + 120, 8, 6, -3, 3);
   mine(M.gap1 + 190, -3.4); mine(M.gap1 + 190, 3.4); line(M.gap1 + 172, 6, 6, 0);
   spring(M.gap1 - 58, 5.0, 16); spring(M.gap2 - 58, -5.0, 16);
   { const b = M.dive; spring(b - 62, 0, 20); line(b - 44, 8, 7, 0, 0, 3.2, 3.6); drone(b + 34, 0, 5.4); drone(b + 56, 2.4, 5.2); drone(b + 78, 0, 5.0); mine(b + 120, -3); mine(b + 120, 3); }
-  crate(M.falls - 70, -5, 2); crate(M.falls - 34, 2, 2); mine(M.falls + 78, -3.6);
-  crate(M.wall - 96, -3, 3); mine(M.wall - 50, 3); mine(M.wall - 50, -3); mine(M.wall + 90, -2); mine(M.wall + 128, 3);
-  mine(M.loop2 - 220, 3.6); mine(M.loop2 - 185, 0); mine(M.loop2 - 150, -3.6);
+  crate(aL1 - 70, -5, 2); crate(aL1 - 34, 2, 2); mine(M.falls + 78, -3.6);
+  crate(aL3 - 96, -3, 3); mine(aL3 - 50, 3); mine(aL3 - 50, -3); mine(M.wall + 90, -2); mine(M.wall + 128, 3);
+  mine(aDs - 220, 3.6); mine(aDs - 185, 0); mine(aDs - 150, -3.6);
   { const b = M.crest; spring(b + 16, 0, 21); line(b + 32, 9, 7, 0, 0, 3.4, 4.4); drone(b + 118, 0, 4.4); drone(b + 140, -2, 4.2); drone(b + 162, 0, 4.0); }
-  crate(M.dish - 130, -5, 2); crate(M.dish - 100, 2, 2);
+  crate(aRl - 130, -5, 2); crate(aRl - 100, 2, 2);
   // C 俯衝、貼海
   line(M.dive - 30, 24, 7, -3, 3); pad(M.skim - 40, 0); line(M.skim + 20, 9, 7, 3); crate(M.skim + 100, -1, 2); drone(M.skim + 130, 3, 3.5); drone(M.skim + 152, 1, 3.9); drone(M.skim + 174, -1.5, 3.9); drone(M.skim + 196, -3.5, 3.5); line(M.skim + 215, 10, 7, -3.5, 3.5); mine(M.skim + 262, -2); mine(M.skim + 285, 2); pad(M.skim + 320, 0); line(M.skim + 335, 10, 7, 0); spring(M.skim + 440, -3.5, 25); line(M.skim + 450, 9, 6, -3.5, 0, 4, 5.5);
   // D 螺旋
   pad(M.cork - 30, 0); for (let i = 0; i < 20; i++) items.cogs.push({ path: main, s: M.cork + 12 + i * 9, d: Math.cos(i * .35) * 3, h: 1.05 });
-  spring(M.rails + 14, -3.1, 24); spring(M.rails + 42, 3.1, 24); for (const k of [0, 1]) for (let i = 0; i < 26; i++) items.cogs.push({ path: rails[k], s: 24 + i * 12, d: 0, h: .95 }); line(M.rails + 90, 8, 7, 0); mine(M.rails + 160, 0); crate(M.rails + 230, -4, 2); crate(M.rails + 290, 1.8, 2); mine(M.rails + 350, -3); line(M.rails + 300, 8, 7, -3, 3.5); pad(M.rails + 420, 0); line(M.rails + 440, 10, 6, 0);
+  spring(M.rails + 14, -3.1, 24); spring(M.rails + 42, 3.1, 24); for (const k of 'AB') for (let i = 0; i < 26; i++) items.cogs.push({ path: R['rail' + k], s: 24 + i * 12, d: 0, h: .95 }); line(M.rails + 90, 8, 7, 0); mine(M.rails + 160, 0); crate(M.rails + 230, -4, 2); crate(M.rails + 290, 1.8, 2); mine(M.rails + 350, -3); line(M.rails + 300, 8, 7, -3, 3.5); pad(M.rails + 420, 0); line(M.rails + 440, 10, 6, 0);
   // E 望遠鏡
   { const b = M.dish; line(b + 20, 14, 7, 4, 4); mine(b + 140, 3); mine(b + 182, -1); line(b + 165, 10, 7, 4.4, -3); pad(b + 250, 3); drone(b + 300, 0, 3.4); drone(b + 322, 2, 3.8); drone(b + 344, 4, 4.2); line(b + 356, 12, 7, 4, 1); crate(b + 460, -5, 3); crate(b + 510, 1, 3); line(b + 492, 6, 6, -3.5); line(b + 560, 10, 7, 0); }
   // F 雙迴圈
@@ -65,27 +76,46 @@ export function buildLevel(main, opt = {}) {
   // G 牆面
   { const b = M.wall; line(b + 30, 20, 8, 0, 4); mine(b + 215, 4); mine(b + 235, -2); line(b + 230, 12, 8, 3, -4); pad(b + 340, 0); drone(b + 400, 0, 3.6); drone(b + 424, 0, 4.2); }
   line(M.crest + 10, 18, 7, -2, 2); pad(M.sprint - 50, 0); { const b = M.sprint; mine(b + 40, -3.5); mine(b + 40, 0); line(b + 26, 5, 6, 4); mine(b + 90, 3.5); mine(b + 90, 0); line(b + 76, 5, 6, -4); crate(b + 135, -2.4, 3); pad(b + 185, 0); pad(b + 215, 0); }
-  line(M.gap2 - 20, 18, 7.5, 0, 0, 2.6, 6.5); for (let i = 0; i < 14; i++) items.cogs.push({ path: rails[3], s: 14 + i * 9.5, d: 0, h: .95 }); line(M.finish + 20, 10, 6, 0);
+  line(M.gap2 - 20, 18, 7.5, 0, 0, 2.6, 6.5); for (let i = 0; i < 14; i++) items.cogs.push({ path: R.railD, s: 14 + i * 9.5, d: 0, h: .95 }); line(M.finish + 20, 10, 6, 0);
   // 高路入口與獎勵
-  spring(M.slalom + 8, 5.2, 24); spring(M.skim + 80, 4.4, 24); spring(M.dish + 24, 3.1, 24); for (const [k, n, g] of [[4, 11, 13], [5, 22, 13.5], [6, 34, 14]]) for (let i = 0; i < n; i++) items.cogs.push({ path: rails[k], s: 22 + i * g, d: 0, h: .95 });
+  spring(M.slalom + 8, 5.2, 24); spring(M.skim + 80, 4.4, 24); spring(M.dish + 24, 3.1, 24); for (const [k, n, g] of [['E', 11, 13], ['F', 22, 13.5], ['G', 34, 14]]) for (let i = 0; i < n; i++) items.cogs.push({ path: R['rail' + k], s: 22 + i * g, d: 0, h: .95 });
   // 游走水雷：左右來回，不能靠背位置
   mine(M.falls + 262, 0, 4.4); mine(M.skim + 372, 0, 4.6); mine(M.rails + 262, 0, 4.2); mine(M.dish + 420, 0, 4.4); mine(M.dish + 610, 0, 4.6); mine(M.wall + 292, 0, 4.2); mine(M.sprint + 160, 0, 4.4);
-  for (let i = 0; i < 17; i++) items.cogs.push({ path: rails[7], s: 40 + i * 12.5, d: 0, h: .95 });
+  for (let i = 0; i < 17; i++) items.cogs.push({ path: R.railH, s: 40 + i * 12.5, d: 0, h: .95 });
   // 滑軌上的電弧：雙軌路段左右錯開，要跳過去或換軌
-  for (const [k, l] of [[0, [96, 216, 336]], [1, [126, 246]], [5, [112, 226]], [6, [128, 232, 420]], [7, [150]]]) for (const s of l) items.sparks.push({ path: rails[k], s, d: 0, h: 0 });
+  for (const [k, l] of [['A', [96, 216, 336]], ['B', [126, 246]], ['F', [112, 226]], ['G', [128, 232, 420]], ['H', [150]], ['I', [150, 290]], ['J', [120, 238]]]) for (const s of l) items.sparks.push({ path: R['rail' + k], s, d: 0, h: 0 });
   // 迴圈外圈捷徑：衝得夠快，環才會亮；穿過去直接切到迴圈出口
-  for (const l of main.loops) if (!l.cork) { const a = newFrame(), b = newFrame(); frameAt(main, l.s0, a); frameAt(main, l.s1 + 4, b); const sg = Math.sign(dot(b.p.map((x, i) => x - a.p[i]), a.r)); items.gates.push({ path: main, s: l.s0 - 3, d: sg * 4.3, h: 0, s1: l.s1 + 9, sg, ed: [0, 2, 3.4][items.gates.length] }); }
+  for (const l of main.loops) if (!l.cork) { const a = newFrame(), b = newFrame(); frameAt(main, l.s0, a); frameAt(main, l.s1 + 4, b); const sg = Math.sign(dot(b.p.map((x, i) => x - a.p[i]), a.r)); items.gates.push({ path: main, s: l.s0 - 3, d: sg * 4.3, h: 0, s1: l.s1 + 9, sg, ed: { loop1: 0, loop2: 2, loop3: 3.4 }[l.name] }); }
   // 貼海段：路面上的間歇泉口（噴發時會把人彈上高路），以及路外側只有滑翔碰得到的大間歇泉
-  for (const [s, d, rail] of [[60, -3.6], [190, 0, 5], [300, 2.6, 5]]) items.vents.push({ path: main, s: M.skim + s, d, h: 0, ph: s * .013, rail });
+  for (const [s, d, up] of [[60, -3.6], [190, 0, 1], [300, 2.6, 1]]) items.vents.push({ path: main, s: M.skim + s, d, h: 0, ph: s * .013, rail: up && ri('railF') });
   const geysers = []; for (let i = 0; i < 9; i++) geysers.push({ s: M.skim + 24 + i * 34, d: (i % 2 ? 1 : -1) * 11.5 });
-  const tower = { s: M.sprint + 96, s0: M.sprint + 96 - 190, T: 1.75 }; items.ramps.push({ path: main, s: tower.s + 18, d: -3.6, h: 0, rail: 7 });
-  // 風羽：五根，藏在要冒點險的地方
-  const fe = (path, s, d, h, hint) => items.feathers.push({ path, s, d, h, hint }); fe(rails[4], 96, 0, 3.6, '激流彎的高空滑軌'); fe(main, M.gap1 + 34, -4.2, 7.6, '第一座斷橋的上空'); fe(main, M.skim + 236, -9.2, 4.6, '貼海路段沒有護欄的那一側'); fe(rails[6], 300, 0, 3.8, '望遠鏡島的內圈滑軌'); fe(main, (main.loops[3].s0 + main.loops[3].s1) / 2, 0, 5.2, '最大迴圈的頂端');
-  items.checks = [M.falls, M.slalom + 190, M.skim + 10, M.cork - 40, M.dish - 30, M.loop2 - 110, M.wall - 10, M.crest + 130].map(s => ({ s }));
+  const tower = { s: M.sprint + 96, s0: M.sprint + 96 - 190, T: 1.75 }; items.ramps.push({ path: main, s: tower.s + 18, d: -3.6, h: 0, rail: ri('railH') });
+  // ---------- 各地圖的招牌段與專屬機關
+  { const b = M.crater; line(b + 8, 5, 6, 0, 4.2); spring(b + 26, 4.2, 25); for (let i = 0; i < 25; i++) items.cogs.push({ path: R.railI, s: 22 + i * 14.5, d: 0, h: .95 }); line(b + 60, 10, 7, -3, 3); crate(b + 165, -1.6, 3); line(b + 185, 10, 7, 3.4, -3.4); pad(b + 275, 0); drone(b + 300, -2, 3.6); drone(b + 322, 0, 4); drone(b + 344, 2, 3.6); line(b + 352, 9, 7, 2, 0); pad(b + 438, 0); }
+  { const b = M.glacier; pad(b + 26, 0); for (let i = 0; i < 32; i++) items.cogs.push({ path: main, s: b + 52 + i * 12, d: 4.6 * Math.sin(i * .40), h: 1.05 }); spring(b + 60, 5.6, 24); for (let i = 0; i < 23; i++) items.cogs.push({ path: R.railJ, s: 22 + i * 13.6, d: 0, h: .95 }); crate(b + 158, -4.9, 2); crate(b + 236, 1.4, 3); crate(b + 318, -3.4, 3); drone(b + 368, 0, 3.6); drone(b + 390, 1.6, 4); drone(b + 412, 0, 3.6); pad(b + 470, 0); spring(b + 500, 0, 21); line(b + 516, 7, 6, 0, 0, 3.4, 4.2); }
+  { const b = M.skyline, c = E.cork2; pad(b + 22, 0); line(b + 34, 14, 7, -3.4, 3.4); pad(b + 138, 0); for (let i = 0; i < 20; i++) items.cogs.push({ path: main, s: b + 162 + i * 9, d: Math.cos(i * .5) * 3.2, h: 1.05 }); spring(c + 10, 3.6, 24); for (let i = 0; i < 11; i++) items.cogs.push({ path: R.railK, s: 18 + i * 13, d: 0, h: .95 }); crate(c + 62, -4, 3); line(c + 78, 8, 7, 2, -2); drone(c + 122, -2, 3.6); drone(c + 144, 1.6, 4); pad(c + 188, 0); }
+  // 火山彈：接近時才落下，地上先出現紅圈
+  if (map.gim === 'bombs') for (const [a, l] of [[0, [[352, -2.4], [384, 2.4]]], [M.crater, [[84, -3.2], [118, 2.6], [146, -.4], [204, 3.4], [232, -3], [258, .4], [378, -2.6], [402, 2.6]]], [M.dish, [[96, 1], [218, 3.4], [286, -3], [398, 1.6], [536, -2.4]]], [M.falls, [[58, 2.4], [104, -2.6], [246, 2.8], [316, 2.4]]], [M.wall, [[60, 2.6], [170, 2.2], [262, -1.4]]], [M.sprint, [[14, 0], [66, 2.6]]]]) for (const [s, d] of l) items.bombs.push({ path: main, s: a + s, d, h: 0, t: -1 });
+  // 冰面：[起點, 終點]，極速更高、甩尾蓄力更快，但轉向會滑
+  const ice = map.gim === 'ice' ? [[M.glacier + 46, M.glacier + 456], [M.skim + 26, M.skim + 226], [M.skim + 316, M.skim + 430], [M.falls + 24, M.falls + 238], [M.wall + 40, M.wall + 318], [M.sprint - 118, M.sprint - 62]] : [];
+  // 雷射閘門：左右輪流擋一半的路
+  if (map.gim === 'lasers') for (const [a, l] of [[0, [376, 412]], [M.skyline, [70, 102]], [E.cork2, [104, 170]], [M.rails, [196, 330]], [M.skim, [140, 268, 410]], [M.dish, [118, 214, 392, 540]], [M.wall, [70, 178, 262]], [M.sprint, [20, 74]]]) l.forEach((s, i) => items.lasers.push({ path: main, s: a + s, d: 0, h: 0, ph: i * LASER.P * .5 + (a % 1) }));
+  // 風羽：每張地圖五根，藏在要冒點險的地方。順序就是存檔編號，不要調換
+  const fe = (path, s, d, h, hint) => items.feathers.push({ path, s, d, h, hint }), F = {
+    E: h => fe(R.railE, 96, 0, 3.6, h), gap: h => fe(main, M.gap1 + 34, -4.2, 7.6, h), sea: h => fe(main, M.skim + 236, -9.2, 4.6, h), G: h => fe(R.railG, 300, 0, 3.8, h), top: h => fe(main, (M.loop3 + E.loop3) / 2, 0, 5.2, h),
+    I: h => fe(R.railI, 222, 0, 3.6, h), J: h => fe(R.railJ, 182, 0, 3.8, h), K: h => fe(R.railK, 104, 0, 3.6, h), cork: h => fe(main, (M.cork2 + E.cork2) / 2, 0, 4.7, h) };
+  ({ coast: () => { F.E('激流彎的高空滑軌'); F.gap('第一座斷橋的上空'); F.sea('貼海路段沒有護欄的那一側'); F.G('望遠鏡島的內圈滑軌'); F.top('最大迴圈的頂端'); },
+    volcano: () => { F.I('巨龍脊椎上的骨軌'); F.sea('熔岩海上沒有護欄的那一側'); F.G('繞著火山口的內圈滑軌'); F.E('熔岩瀑布後的高空滑軌'); F.gap('斷橋的上空'); },
+    snow: () => { F.top('最大迴圈的頂端'); F.J('冰滑道旁的拐杖糖滑軌'); F.sea('冰海上沒有護欄的那一側'); F.E('雪花球裡的高空滑軌'); F.gap('斷橋的上空'); },
+    night: () => { F.cork('第一個螺旋的正中間'); F.K('招牌街上方的燈串滑軌'); F.sea('運河上沒有護欄的那一側'); F.top('大摩天輪迴圈的頂端'); F.G('珍珠奶茶旁的內圈滑軌'); } })[map.id]?.();
+  items.checks = [M.falls, M.slalom + 190, M.skim + 10, M.cork - 40, M.dish - 30, M.loop2 - 110, M.wall - 10, M.crest + 130, M.glacier + 20, E.cork2 + 6].filter(Number.isFinite).sort((a, b) => a - b).map(s => ({ s }));
+  for (const k of Object.keys(items)) if (k !== 'checks') items[k] = items[k].filter(o => o.path && Number.isFinite(o.s)); const onIce = s => ice.some(q => s > q[0] && s < q[1]);
+  // 冰上打滑已經夠忙，水雷撤掉；雷射閘門前後也不放水雷
+  if (ice.length) items.mines = items.mines.filter(o => !onIce(o.s)); if (items.lasers.length) items.mines = items.mines.filter(o => !items.lasers.some(q => Math.abs(q.s - o.s) < 24)); if (items.bombs.length) items.bombs = items.bombs.filter(o => ![...items.springs, ...items.mines].some(q => Math.abs(q.s - o.s) < 9));
   if (opt.seed) shuffle(items, main, opt.seed); if (opt.mod === 'storm') for (const o of items.mines) if (!o.mv) { o.mv = Math.abs(o.d) > 2.4 ? 1.7 : 4.2; o.d0 = clamp(o.d, -3.4, 3.4); }
-  const w = newFrame(); for (const k of ['cogs', 'pads', 'springs', 'mines', 'crates', 'drones', 'feathers', 'sparks', 'gates', 'vents', 'ramps']) for (const o of items[k]) { frameAt(o.path, o.s, w); o.f = { p: [...w.p], t: [...w.t], u: [...w.u], r: [...w.r] }; o.pos = [0, 1, 2].map(i => w.p[i] + w.r[i] * o.d + w.u[i] * (o.h || 0)); o.alive = true; }
+  const w = newFrame(); for (const k of ['cogs', 'pads', 'springs', 'mines', 'crates', 'drones', 'feathers', 'sparks', 'gates', 'vents', 'ramps', 'bombs', 'lasers']) for (const o of items[k]) { frameAt(o.path, o.s, w); o.f = { p: [...w.p], t: [...w.t], u: [...w.u], r: [...w.r] }; o.pos = [0, 1, 2].map(i => w.p[i] + w.r[i] * o.d + w.u[i] * (o.h || 0)); o.alive = true; }
   for (const c of items.checks) c.done = false;
-  return { items, rails, main, geysers, tower, finish: M.finish + 95, start: 26, open: (s, sg) => (s > M.slalom + 20 && s < M.slalom + 190 && sg > 0) || (s > M.skim + 120 && s < M.skim + 320 && sg < 0) || (s > M.wall + 150 && s < M.wall + 330 && sg > 0) || (s > M.gap1 - 40 && s < M.gap1 + 6) || (s > M.gap2 - 40 && s < M.gap2 + 6) };
+  return { items, rails, main, map: map.id, ice, onIce, geysers, tower, finish: M.finish + 95, start: 26, open: (s, sg) => (s > M.slalom + 20 && s < M.slalom + 190 && sg > 0) || (s > M.skim + 120 && s < M.skim + 320 && sg < 0) || (s > M.wall + 150 && s < M.wall + 330 && sg > 0) || (s > M.gap1 - 40 && s < M.gap1 + 6) || (s > M.gap2 - 40 && s < M.gap2 + 6) };
 }
 export class Game {
   constructor(main, level, opt = {}) { this.main = main; this.ev = []; this.f = newFrame(); this.f2 = newFrame(); this.boss = new Boss(main); this.opt = {}; this.setLevel(level); this.configure(opt); this.reset(); }
@@ -95,7 +125,7 @@ export class Game {
   // 正在做「撞得碎東西」的動作
   guarded() { return this.boosting || this.spin || this.stomp || this.mode === 'home' || this.ram > 0 || this.fling; }
   emit(type, o = {}) { this.ev.push({ type, ...o }); }
-  reset() { const it = this.lv.items; this.wt = 0; this.abCd = 0; this.ram = 0; this.slow = 0; this.over = false; this.tw = -1; this.draft = 0; this.gates = 0; this.abUse = 0; this.boss.reset(this.easy); for (const k of ['cogs', 'mines', 'crates', 'drones', 'feathers', 'sparks']) for (const o of it[k]) { o.alive = true; o.pull = 0; o.nm = false; } for (const c of it.checks) c.done = false; for (const p of [...it.pads, ...it.springs]) p.cd = 0; this.time = 0; this.cogs = 0; this.total = 0; this.energy = .5; this.state = 'ready'; this.score = 0; this.deaths = 0; this.hits = 0; this.combo = 0; this.style = 0; this.chain = 0; this.chainT = 0; this.maxChain = 0; this.fever = 0; this.tricks = 0; this.nears = 0; this.kills = 0; this.feathers = 0; this.sec = 0; this.nmCd = 0; this.safe = this.lv.start; this.railSeen = new Set(); this.place(this.lv.start); this.count = 3.2; }
+  reset() { const it = this.lv.items; this.wt = 0; this.abCd = 0; this.ram = 0; this.slow = 0; this.over = false; this.tw = -1; this.draft = 0; this.gates = 0; this.abUse = 0; this.boss.reset(this.easy); for (const o of it.bombs) o.t = -1; for (const o of it.lasers) o.nm = false; this.icy = false; for (const k of ['cogs', 'mines', 'crates', 'drones', 'feathers', 'sparks']) for (const o of it[k]) { o.alive = true; o.pull = 0; o.nm = false; } for (const c of it.checks) c.done = false; for (const p of [...it.pads, ...it.springs]) p.cd = 0; this.time = 0; this.cogs = 0; this.total = 0; this.energy = .5; this.state = 'ready'; this.score = 0; this.deaths = 0; this.hits = 0; this.combo = 0; this.style = 0; this.chain = 0; this.chainT = 0; this.maxChain = 0; this.fever = 0; this.tricks = 0; this.nears = 0; this.kills = 0; this.feathers = 0; this.sec = 0; this.nmCd = 0; this.safe = this.lv.start; this.railSeen = new Set(); this.place(this.lv.start); this.count = 3.2; }
   place(s, v = 0) { frameAt(this.main, s, this.f); this.path = this.main; this.s = s; this.d = 0; this.v = v; this.vd = 0; this.mode = 'ground'; this.pos = [...this.f.p]; this.vel = this.f.t.map(q => q * v); this.up = [...this.f.u]; this.fwd = [...this.f.t]; this.mainS = s; this.h = 0; this.steer = 0; this.boosting = false; this.inv = 0; this.hurt = 0; this.dashUsed = false; this.lock = null; this.drift = false; this.cut = true; this.air = 0; this.vy = 0; this.spin = false; this.stomp = false; this.jumpBuf = 0; this.coyote = 0; this.scrape = 0; this.yaw = 0; this.railLock = 0; this.boostLock = 0; this.airInit = false; this.charge = 0; this.trick = null; this.airTricks = 0; this.flapUsed = false; this.coy = 0; this.teched = true; this.vPre = 0; this.arc = null; this.loose = false; this.fling = false; this.railTo = null; this.bal = 0; this.glideT = 2.4; this.gliding = false; this.abAir = false; this.abReq = false; this.homeSp = 88; this.homeMax = .7; }
   nearest(path, p, hint, R = 70) { let b = 1e18, bi = 0; const P = path.P; let a = 0, e = path.n; if (hint !== undefined) { a = Math.max(0, Math.floor(hint - R)); e = Math.min(path.n, Math.ceil(hint + R)); } for (let i = a; i < e; i++) { const x = P[i * 3] - p[0], y = P[i * 3 + 1] - p[1], z = P[i * 3 + 2] - p[2], d = x * x + y * y + z * z; if (d < b) { b = d; bi = i; } } const T = path.T, k = bi * 3; const ds = (p[0] - P[k]) * T[k] + (p[1] - P[k + 1]) * T[k + 1] + (p[2] - P[k + 2]) * T[k + 2]; return clamp(bi + clamp(ds, -1, 1), 0, path.L - .01); }
   // 連鎖：3.4 秒內接下一個動作就累加，撿齒輪可延長；第 5 連進入狂飆，之後每 20 連再一次（噴射不耗能）
@@ -117,19 +147,19 @@ export class Game {
     if (this.over && this.energy > .25) this.over = false; const wantB = inp.boost && this.energy > .001 && !this.over && !this.hurt && this.state === 'run'; if (wantB && !this.boosting && this.energy > .10) { this.boosting = true; this.energy -= .07; this.v = Math.max(this.v, Math.min(this.v + 10, 72)); this.emit('boost'); if (this.mode === 'air') { const h = nz([this.fwd[0], 0, this.fwd[2]]); const c = dot(this.vel, h); if (c < 66) for (let i = 0; i < 3; i++) this.vel[i] += h[i] * (66 - c); } } if (!wantB) this.boosting = false; if (this.boosting) { this.energy = Math.max(0, this.energy - (this.fever > 0 ? 0 : .235) * dt); if (this.energy <= .001) { this.over = true; this.boosting = false; this.emit('empty'); } } else this.energy = Math.min(1, this.energy + .012 * dt);
     if (this.mode === 'ground') this.ground(dt, inp); else if (this.mode === 'air') this.airStep(dt, inp); else if (this.mode === 'home') this.home(dt); else if (this.mode === 'arc') this.arcStep(dt);
     if (this.path === main) this.mainS = this.s; else this.mainS = this.path.ms0 + (this.s / this.path.L) * (this.path.ms1 - this.path.ms0);
-    this.collide(dt); this.findLock(); if (!this.opt.noBoss) this.boss.step(dt * ws, this); this.towerStep(dt * ws);
+    this.collide(dt); this.mapStep(dt); this.findLock(); if (!this.opt.noBoss) this.boss.step(dt * ws, this); this.towerStep(dt * ws);
     for (const c of this.lv.items.checks) if (!c.done && this.mainS > c.s && this.mainS < c.s + 60) { c.done = true; this.energy = Math.min(1, this.energy + .15); this.emit('check', { s: c.s, time: this.time }); if (this.hits + this.deaths === this.sec) this.addStyle('clean', 200); this.sec = this.hits + this.deaths; }
     if (this.state === 'run' && this.mainS > this.lv.finish) { this.state = 'done'; this.score = this.rank(); this.emit('finish'); }
   }
   parts() { return [clamp((120 - this.time) / 50) * 50, clamp(this.cogs / 380) * 25, clamp(this.style / 36000) * 25, -this.deaths * 5]; }
   rank() { const p = this.parts().reduce((a, b) => a + b); this.pts = p; return p > 80 ? 'S' : p > 56 ? 'A' : p > 30 ? 'B' : 'C'; }
   ground(dt, inp) {
-    const T = this.T, p = this.path, f = this.f, rail = p.kind === 'rail'; frameAt(p, this.s, f); const even = rail && Math.abs(this.bal) < .45, vm = (this.boosting ? T.vBoost + (this.fever > 0 ? 6 : 0) + (even ? 4 : 0) : T.vMax + (rail ? (even ? 12 : 3) : 0)) + (this.ram > 0 ? 8 : 0) + (this.draft > 0 ? 6 : 0) + this.handicap; let v = this.v;
+    const T = this.T, p = this.path, f = this.f, rail = p.kind === 'rail'; frameAt(p, this.s, f); const even = rail && Math.abs(this.bal) < .45, vm = (this.boosting ? T.vBoost + (this.fever > 0 ? 6 : 0) + (even ? 4 : 0) : T.vMax + (rail ? (even ? 12 : 3) : 0)) + (this.ram > 0 ? 8 : 0) + (this.draft > 0 ? 6 : 0) + this.handicap + (this.icy = !rail && !!this.lv.ice.length && this.lv.onIce(this.s), this.icy ? 8 : 0); let v = this.v;
     if (this.boosting) v += (v < vm ? 62 : -10) * dt; /* 噴射 */ else if (inp.brake) v -= 48 * dt; else if (inp.acc) { v += v < vm ? (30 * (1 - (v / vm) ** 2) + 3) * T.acc * (f.sticky && !this.easy && !this.boosting ? 1 - .55 * clamp(f.t[1] * 1.6) : 1) * dt : -(v - vm) * .38 * dt; } else v -= (3 + v * .12) * dt;
     if (this.ram > 0 && v < vm) v += 34 * dt; v -= T.slope * f.t[1] * dt * (f.sticky ? (this.easy ? .45 : 1.3) : 1); v = clamp(v, 0, 104);
-    this.drift = !rail && !!inp.drift && Math.abs(this.steer) > .2 && v > 24; if (this.drift) { const bend = clamp((f.kl * Math.sign(this.steer) - .0012) / .0022); this.bend = bend; /* 只有順著彎道甩才蓄力，直線亂甩沒有用 */ this.charge = Math.min(2, (this.charge || 0) + bend * dt * (.7 + Math.abs(this.steer) * .5)); this.energy = Math.min(1, this.energy + (.05 + Math.abs(f.kl) * v * .16) * dt); v -= 2.5 * dt; }
+    this.drift = !rail && !!inp.drift && Math.abs(this.steer) > .2 && v > 24; if (this.drift) { const bend = clamp((f.kl * Math.sign(this.steer) - .0012) / .0022); this.bend = bend; /* 只有順著彎道甩才蓄力，直線亂甩沒有用 */ this.charge = Math.min(2, (this.charge || 0) + bend * dt * (this.icy ? 1.6 : 1) * (.7 + Math.abs(this.steer) * .5)); this.energy = Math.min(1, this.energy + (.05 + Math.abs(f.kl) * v * .16) * dt); v -= 2.5 * dt; }
     else if (this.charge > 0) { if (this.charge > .55) { v = Math.min(98, v + 9 + 9 * this.charge); this.emit('driftBoost', { level: this.charge > 1.3 ? 2 : 1 }); this.addStyle('drift', this.charge > 1.3 ? 160 : 80); } this.charge = 0; } let kl = f.kl, W = p.width / 2 - .95;
-    if (!rail) { const vt = this.steer * (8 + v * .20) * T.turn * (this.drift ? 1.35 : 1) * smooth(0, 9, v) - kl * v * v * T.cent * (this.drift ? .1 : 1); this.vd = damp(this.vd, vt, this.drift ? 6.5 : 10, dt); this.d += this.vd * dt;
+    if (!rail) { const vt = this.steer * (8 + v * .20) * T.turn * (this.drift ? 1.35 : 1) * smooth(0, 9, v) - kl * v * v * T.cent * (this.drift ? .1 : 1); this.vd = damp(this.vd, vt, this.icy ? this.drift ? 5 : 2.9 : this.drift ? 6.5 : 10, dt); this.d += this.vd * dt;
       if (Math.abs(this.d) > W) { const sg = Math.sign(this.d), c = this.lv.open(this.s, sg) && this.state === 'run'; if (!c) { if (Math.abs(this.vd) > 5 && this.scrape <= 0) this.emit('scrape', { sg }); this.scrape = 1; this.d = sg * W; this.vd *= -.15; v -= (4 + v * .16) * dt; } else if (Math.abs(this.d) > W + 1.5) { this.v = v; this.leave(f, 2); this.coy = .16; this.emit('fall'); return; } } }
     else { this.d = 0; this.vd = 0; // 滑軌平衡：離心力會把人往外推，往彎內壓住就能跑更快；壓不住只會變慢，不會摔下去
       this.bal = clamp(this.bal + (-f.kl * v * 3.4 + Math.sin(this.time * 1.7 + this.s * .02) * .55 + (inp.x || 0) * 2.6 - this.bal * .5) * dt, -1, 1); }
@@ -211,6 +241,16 @@ export class Game {
   damage(o) { if (this.inv > 0 || this.ram > 0) return; const l = Math.min(this.cogs, 15); this.cogs -= l; this.vPre = this.v; this.teched = false; this.trick = null; this.breakChain(); this.v *= this.keep; this.hurt = .55; this.inv = 1.7; this.hits++; this.boosting = false; if (this.mode !== 'ground') { this.vel = this.vel.map(q => q * .5); this.vel[1] = 8; } this.emit('hit', { lost: l, pos: [...this.pos] }); }
   get gateV() { return this.easy ? 68 : 80; } // 迴圈捷徑的速度門檻
   ventOn(o) { return (this.wt + o.ph) % 2.6 < 1.25; }
+  // 火山彈與雷射閘門。對手（noBoss）不理火山彈：每個人各掉各的會看起來像憑空受傷
+  mapStep(dt) {
+    const it = this.lv.items, ms = this.mainS, live = this.state === 'run', ws = this.slow > 0 ? .35 : 1, on = this.path === this.main || this.mode === 'air';
+    if (!this.opt.noBoss) for (const o of it.bombs) {
+      if (o.t < 0) { const g = o.s - ms; if (live && g > 12 && g < Math.max(46, this.v * 1.25)) { o.t = 0; o.nm = false; this.emit('bombWarn', { o }); } else continue; }
+      const a = o.t; o.t += dt * ws; if (a < BOMB.T && o.t >= BOMB.T) this.emit('bombHit', { o, pos: o.pos }); if (o.t > 6 && ms > o.s + 40) { o.t = 1e6; continue; }
+      if (live && on && !o.nm && o.t > BOMB.T - .06 && o.t < BOMB.T + BOMB.hot && Math.abs(ms - o.s) < 3.2 && Math.abs(this.d - o.d) < BOMB.r && this.h < 3.5) { o.nm = true; if (this.guarded()) { this.emit('smash', { pos: o.pos, kind: 'bomb', combo: 1 }); this.addStyle('bomb', 160, .08); } else this.damage(o); }
+      else if (live && !o.nm && o.t > BOMB.T && ms > o.s + 3.2 && ms < o.s + 14) { o.nm = true; if (Math.abs(this.d - o.d) < BOMB.r + 1.6 && this.v > 44 && this.inv <= 0) this.addStyle('near', 120, .06); } }
+    for (const o of it.lasers) { const k = ms - o.s; if (k < -30) o.nm = false; if (o.nm || !live || k < 0 || k > 6) continue; o.nm = true; if (!on || this.h > LASER.h || this.path !== this.main && this.mode === 'ground') continue; const sd = laserSide(o, this.wt); if (this.d * sd > -.35) { if (this.ram > 0 || this.inv > 0) continue; this.emit('zap', { pos: [...this.pos] }); this.damage(o); } else { const p = ((this.wt + o.ph) % LASER.P) / LASER.P; if (p < .12 || p > .86) this.addStyle('gate', 140, .06); } }
+  }
   collide(dt) {
     const P = this.pos, it = this.lv.items, up = this.up, c = [P[0] + up[0] * .8, P[1] + up[1] * .8, P[2] + up[2] * .8], ms = this.mainS; const near = (o, r) => { const x = o.pos[0] - c[0], y = o.pos[1] - c[1], z = o.pos[2] - c[2]; return x * x + y * y + z * z < r * r; }; const smashing = this.guarded();
     for (const o of it.cogs) { if (!o.alive) continue; const R = this.boosting ? 5.2 : 2.0; if (o.pull) { o.pull += dt; const k = Math.min(1, o.pull * 5.5); for (let i = 0; i < 3; i++) o.pos[i] = lerp(o.pos[i], c[i], k); if (o.pull > .16 || near(o, 1.3)) { o.alive = false; this.cogs++; this.total++; this.energy = Math.min(1, this.energy + (this.boosting ? .006 : .022) * (this.opt.mod === 'rich' ? 2 : 1)); if (this.chainT > 0) this.chainT = Math.min(3.4, this.chainT + .16); this.emit('cog', { pos: [...o.pos] }); } } else if (near(o, R)) o.pull = .001; }
@@ -234,8 +274,8 @@ export class Autopilot { constructor(g) { this.g = g; this.t = 0; this.hold = 0;
   input(dt) { const g = this.g, m = g.main, it = g.lv.items; const o = { x: 0, acc: true, brake: false, boost: false, jump: false, jumpEdge: false, drift: false, stompEdge: false, trickEdge: false, abEdge: false }; if (g.state !== 'run') return o; const s = g.mainS, v = Math.max(g.v, 20); this.t += dt; this.hold -= dt;
     let tgt = null, best = 1e9; for (const c of it.cogs) if (c.alive && c.path === g.path && c.s > s + 3 && c.s < s + v * .55 && c.h < 3) { if (c.s < best) { best = c.s; tgt = c.d; } } for (const c of [...it.pads, ...it.springs]) if (c.s > s + 2 && c.s < s + v * .7 && Math.abs(c.d - g.d) < 5) { tgt = c.d; break; } if (tgt === null) tgt = clamp(g.d, -2, 2); if (this.aim != null) tgt = this.aim; else if (this.lane) tgt = clamp(tgt * .6 + this.lane, -4.9, 4.9);
     if (g.mode === 'ground' && g.path === m && g.v > g.gateV - 3) for (const q of it.gates) if (q.s > s && q.s < s + v * .7) tgt = q.d; if (g.rampOpen() || g.tw >= 0 && g.tw < g.lv.tower.T) for (const q of it.ramps) if (q.s > s && q.s < s + v * .9) tgt = q.d;
-    const ob = [...it.mines, ...it.crates, ...g.boss.claws.filter(c => !c.hit).map(c => ({ s: c.s, d: c.d, alive: true, claw: true }))].filter(q => q.alive && q.s > s - 1 && q.s < s + v * .62 + 6); if (ob.length && !(g.boosting && ob.every(q => q.claw || it.crates.includes(q)))) { const cost = d => { let c = Math.abs(d - tgt) * .3 + Math.abs(d - g.d) * .12; for (const q of ob) { const k = Math.abs(q.d - d); if (k < 2.5) c += (2.5 - k) * 12; } return c; }; let bd = 0, bc = 1e9; for (let d = -5.4; d <= 5.4; d += .6) { const c = cost(d); if (c < bc) { bc = c; bd = d; } } tgt = bd; }
-    frameAt(m, Math.min(m.L - 1, s + v * .15), g.f2); const ff = g.f2.kl * v * v * g.T.cent / (8 + v * .2); o.x = clamp((tgt - g.d) * .55 - g.vd * .035 + (g.mode === 'ground' && g.path === m ? ff : 0), -1, 1); const onRail = g.mode === 'ground' && g.path.kind === 'rail'; if (onRail) o.x = clamp(-g.bal * 3 + g.f.kl * v * 1.3, -1, 1);
+    const ws = g.slow > 0 ? .35 : 1, ob = [...it.mines, ...it.crates, ...(g.opt.noBoss ? [] : it.bombs.filter(q => q.t >= 0 && q.t < BOMB.T + BOMB.hot).map(q => ({ s: q.s, d: q.d, alive: true }))), ...it.lasers.filter(q => q.s > s && q.s < s + v * .9 + 8).flatMap(q => { const sd = laserSide(q, g.wt + (q.s - s) / v * ws); return [.4, 2.4, 4.6].map(k => ({ s: Math.min(q.s, s + v * .6), d: sd * k, alive: true })); }), ...g.boss.claws.filter(c => !c.hit).map(c => ({ s: c.s, d: c.d, alive: true, claw: true }))].filter(q => q.alive && q.s > s - 1 && q.s < s + v * .62 + 6); if (ob.length && !(g.boosting && ob.every(q => q.claw || it.crates.includes(q)))) { const cost = d => { let c = Math.abs(d - tgt) * .3 + Math.abs(d - g.d) * .12; for (const q of ob) { const k = Math.abs(q.d - d); if (k < 2.5) c += (2.5 - k) * 12; } return c; }; let bd = 0, bc = 1e9; for (let d = -5.4; d <= 5.4; d += .6) { const c = cost(d); if (c < bc) { bc = c; bd = d; } } tgt = bd; }
+    frameAt(m, Math.min(m.L - 1, s + v * .15), g.f2); const ff = g.f2.kl * v * v * g.T.cent / (8 + v * .2); o.x = clamp((tgt - g.d) * (g.icy ? .34 : .55) - g.vd * (g.icy ? .075 : .035) + (g.mode === 'ground' && g.path === m ? ff : 0), -1, 1); const onRail = g.mode === 'ground' && g.path.kind === 'rail'; if (onRail) o.x = clamp(-g.bal * 3 + g.f.kl * v * 1.3, -1, 1);
     let press = false; if (onRail) for (const q of it.sparks) if (q.path === g.path && q.s > g.s && q.s < g.s + v * .30) { press = true; o.x = 0; } for (const q of m.gaps) if (g.mode === 'ground' && s > q[0] - v * .09 - 1 && s < q[0]) press = true; const dr = it.drones.find(q => q.alive && q.s > s + v * .22 && q.s < s + v * .5); if (g.mode === 'ground' && g.path === m && dr && !ob.some(q => q.s < s + 12)) press = true; if (g.mode === 'air' && g.lock && g.air > .16) press = true; if (g.mode === 'air' && m.inGap(s) && g.vy < -9 && g.h < 7 && !g.dashUsed) press = true;
     if (press && !this.prev) { o.jumpEdge = true; this.hold = .4; } this.prev = press; o.jump = this.hold > 0; if (g.mode === 'air' && !g.trick && !g.lock && g.air > .14 && g.h > 4.6 && g.vy > -7 && (g.airTricks < 1 || g.vy > 1)) { o.trickEdge = true; if (g.airTricks % 3) o.x = g.d > 0 ? -1 : 1; } frameAt(m, Math.min(m.L - 1, s + 30), g.f2); o.boost = g.energy > (g.boosting ? .02 : .55) && Math.abs(g.f2.kl) < .009;
     // 能力：各角色挑最有用的時機

@@ -1,5 +1,6 @@
 // 賽道曲線：用「段」描述（直線/彎/迴圈/螺旋/缺口），積分後以 1 m 等距重新取樣，得到每一點的 P,T,U,R、寬度、曲率。
 // 純數學、不依賴 three，node 也能跑（tools/plot_path.mjs 用它檢查自交）。
+import { mapById } from './maps.js';
 const D = Math.PI / 180;
 const sm = t => t * t * (3 - 2 * t);
 const sm5 = t => t * t * t * (t * (t * 6 - 15) + 10);
@@ -16,60 +17,15 @@ const yawS = t => { const r = 0.3; // 梯形曲率的積分（平滑斜坡）
   if (t < r) v = I(t); else if (t < 1 - r) v = r / 2 + (t - r); else v = full - I(1 - t);
   return v / full; };
 
-export const SEGS = [
-  // A. 罌粟台地
-  { L: 175, name: 'start' },
-  { L: 170, yaw: 38, pitch: -3 },
-  { L: 190, yaw: -66, pitch: -7, tag: 'leave' },
-  { L: 120, pitch: 0, tag: 'preloop' },
-  { loop: 25, shift: 21, name: 'loop1' },
-  { L: 90, pitch: 1 },
-  // B. 瀑布崖
-  { L: 330, yaw: -135, pitch: 5, name: 'falls', wave: [6.5, 2] },
-  { L: 210, yaw: 24, pitch: 3, name: 'slalom' },
-  { L: 80, pitch: 11, tag: 'ramp' },
-  { L: 74, pitch: -12, gap: 1, name: 'gap1' },
-  { L: 90, pitch: 0 },
-  // C. 俯衝貼海
-  { L: 120, yaw: 34, pitch: -8 },
-  { L: 92, pitch: -26, name: 'dive' },
-  { L: 84, pitch: 0 },
-  { L: 330, yaw: 62, pitch: 0, name: 'skim' },
-  { L: 120, pitch: 19 },
-  { L: 110, pitch: 0 },
-  // D. 螺旋 + 滑軌
-  { cork: 9, L: 190, name: 'cork' },
-  { L: 200, yaw: 62, pitch: 4, name: 'rails', wave: [11, 1] },
-  { L: 210, yaw: -84, pitch: 0, wave: [14, 2] },
-  { L: 130, pitch: 2, wave: [12, 1] },
-  // E. 電波望遠鏡島，向上盤旋
-  { L: 660, yaw: 292, pitch: 5, name: 'dish', bankMax: 40, wave: [6, 4] },
-  { L: 100, pitch: 0, tag: 'pretwin' },
-  // F. 雙迴圈
-  { loop: 21, shift: -20, name: 'loop2' },
-  { L: 70 },
-  { loop: 27, shift: 21, name: 'loop3' },
-  { L: 110, pitch: -4 },
-  // G. 牆面疾馳，穿過瀑布
-  { L: 400, yaw: -150, pitch: -2, name: 'wall', bankMax: 68, bankGain: 2.6 },
-  { L: 120, pitch: 10 },
-  { L: 120, pitch: -17, name: 'crest' },
-  { L: 130, pitch: 0 },
-  // H. 終點大跳
-  { L: 190, yaw: 26, pitch: 0, name: 'sprint' },
-  { L: 90, pitch: 14, tag: 'ramp' },
-  { L: 88, pitch: -13, gap: 1, name: 'gap2' },
-  { L: 80, pitch: 0 },
-  { L: 230, pitch: 0, name: 'finish' },
-];
-
-export function buildMain({ y0 = 57, width = 14 } = {}) {
+// id：地圖代號（maps.js），也可以直接傳一張地圖的資料。marks 是各段起點、ends 是各段終點
+export function buildMain(id) {
+  const map = id && typeof id === 'object' ? id : mapById(id), { y0, width = 14 } = map, ends = {};
   const pts = [], marks = {}, gaps = [], loops = [], segRanges = [];
   let P = [0, y0, 0], psi = 0, th = 0; const step = 0.5; let s = 0;
   const frame = (psi, th) => { const T = [Math.sin(psi) * Math.cos(th), Math.sin(th), -Math.cos(psi) * Math.cos(th)], R = [Math.cos(psi), 0, Math.sin(psi)]; return { T, R, U: cross(R, T) }; };
   const push = (P, U, bank = 0, sticky = 0) => { const q = pts[pts.length - 1]; if (q) s += Math.hypot(P[0] - q.P[0], P[1] - q.P[1], P[2] - q.P[2]); pts.push({ P, U, s, sticky }); };
   push(P, [0, 1, 0]);
-  for (const g of SEGS) {
+  for (const g of map.segs) {
     const s0 = s;
     if (g.loop) {
       const a = g.loop, b = a * 0.42, { T, R, U } = frame(psi, 0); let thq = 0, x = 0, y = 0;
@@ -81,14 +37,14 @@ export function buildMain({ y0 = 57, width = 14 } = {}) {
         q = add(add(add(P0, T, x), U, y), R, lat);
         const n = add([0, 0, 0], T, -Math.sin(thq)); push(q, norm(add(n, U, Math.cos(thq))), 0, 1);
       }
-      P = q; th = 0; loops.push({ s0, s1: s, r: a });
+      P = q; th = 0; loops.push({ s0, s1: s, r: a, name: g.name });
     } else if (g.cork) {
       const { T, R, U } = frame(psi, th), a = g.cork, N = Math.ceil(g.L / step), P0 = P; let q = P;
       for (let i = 1; i <= N; i++) {
         const t = i / N, ph = 2 * Math.PI * sm(t), Up = add([U[0] * Math.cos(ph), U[1] * Math.cos(ph), U[2] * Math.cos(ph)], R, Math.sin(ph));
         q = add(add(P0, T, g.L * t), add([U[0], U[1], U[2]], Up, -1), a); push(q, norm(Up), 0, 1);
       }
-      P = q; loops.push({ s0, s1: s, r: 0, cork: 1 });
+      P = q; loops.push({ s0, s1: s, r: 0, cork: 1, name: g.name });
     } else {
       const N = Math.ceil(g.L / step), yw = (g.yaw || 0) * D, wv = g.wave ? t => g.wave[0] * D * Math.sin(2 * Math.PI * g.wave[1] * t) * sm(Math.min(1, t * 5)) * sm(Math.min(1, (1 - t) * 5)) : () => 0, th1 = g.pitch === undefined ? th : g.pitch * D, th0 = th, psi0 = psi;
       for (let i = 1; i <= N; i++) {
@@ -101,9 +57,9 @@ export function buildMain({ y0 = 57, width = 14 } = {}) {
       }
       psi = psi0 + yw; th = th1; if (g.gap) gaps.push([s0, s]);
     }
-    if (g.name) marks[g.name] = s0; segRanges.push({ ...g, s0, s1: s });
+    if (g.name) { marks[g.name] = s0; ends[g.name] = s; } segRanges.push({ ...g, s0, s1: s });
   }
-  return resample(pts, { marks, gaps, loops, segRanges, width, kind: 'road', id: 'main' });
+  return resample(pts, { marks, ends, gaps, loops, segRanges, width, kind: 'road', id: 'main', map: map.id });
 }
 
 export function resample(pts, meta) {
