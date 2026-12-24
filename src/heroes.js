@@ -32,7 +32,7 @@ export const HEROES = [
     id: 'tock', name: 'TOCK', zh: '塔克', kind: '時鐘貓頭鷹', mass: .9, keep: .45,
     tune: { vMax: 53.5, vBoost: 85, acc: 1.02, turn: 1.28, jump: 15 },
     bars: { 極速: 3, 加速: 3, 轉向: 5, 跳躍: 2 },
-    ab: { id: 'slow', name: '時間變慢', cd: 10, dur: 3, desc: '3 秒內水雷、頭目和對手變慢，自己照常，還會回充能量' },
+    ab: { id: 'slow', name: '時間變慢', cd: 10, dur: 3, desc: '3 秒內水雷和頭目變很慢，對手也慢一些，自己回充能量' },
     pal: { OR: [.72, .47, .13], CR: [.19, .085, .045], TL: [.05, .20, .17] }, glow: [2.1, 1.35, .35]
   },
   {

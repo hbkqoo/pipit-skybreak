@@ -24,7 +24,7 @@ export class Dice {
   setup(me, cars, easy, seed = 1) { this.easy = easy; this.q = rng(seed * 97 + 11); this.R = [{ g: me, me: true, c: null }, ...cars.map(c => ({ g: c.g, me: false, c, id: c.id }))]; this.on = cars.length > 0; this.reset(); }
   reset() { this.bees = []; this.goos = []; this.waves = []; this.ev.length = 0; this.calm = 6; this.n = 0; for (const b of this.boxes) { b.cd = 0; b.t = 9; } for (const r of this.R) { r.item = r.next = null; r.roll = 0; r.wait = 0; r.drag = 0; r.rest = 0; r.by = null; r.g.bubble = r.g.jet = r.g.snail = 0; } }
   clear() { this.on = false; this.reset(); this.R = []; }
-  place(r) { return 1 + this.R.filter(q => q !== r && (q.g.state === 'done' ? r.g.state !== 'done' || q.g.time < r.g.time : q.g.mainS > r.g.mainS)).length; }
+  place(r) { const T = q => q.c?.T || q.g.time; return 1 + this.R.filter(q => q !== r && (q.g.state === 'done' ? r.g.state !== 'done' || T(q) < T(r) : q.g.mainS > r.g.mainS)).length; }
   // 斷橋與迴圈前後不攻擊：在那裡被打中等於直接落海，不好玩
   risky(g, a = 0) { const s = g.mainS + a; /* a：往前看幾公尺 */ return g.path !== this.main || g.f.sticky || this.main.loops.some(l => s > l.s0 - 70 && s < l.s1 + 8) || this.main.gaps.some(q => s > q[0] - 165 && s < q[1] + 12); }
   ahead(r, max = 1e9) { let b = null; for (const q of this.R) { const k = q.g.mainS - r.g.mainS; if (q !== r && q.g.state !== 'done' && k > .5 && k < max && (!b || k < b.g.mainS - r.g.mainS)) b = q; } return b; }
@@ -58,7 +58,7 @@ export class Dice {
     for (const r of R) {
       const g = r.g, k = r.me ? h : w; if (g.state === 'dead' || g.state === 'done') { r.drag = 0; g.snail = 0; }
       r.drag = Math.max(0, r.drag - (this.risky(g) ? 0 : k)); g.snail = r.drag > 0 && !this.risky(g) ? 1 : 0;
-      r.rest = Math.max(0, (r.rest || 0) - k); /* 一排只算撞到一顆：剛好騎在兩顆中間也一樣 */ if (r.rest <= 0 && g.state === 'run' && g.mode !== 'home' && (g.path === main || g.mode === 'air')) for (const row of this.rows) { if (Math.abs(row.s - g.mainS) > 1.7) continue; for (const b of row.boxes) if (b.cd <= 0 && Math.abs(b.d - g.d) < 1.42 && g.h < 2.9) { b.cd = DICE.BACK; b.t = 0; r.rest = .6; const busy = r.item || r.roll > 0; if (busy) g.energy = Math.min(1, g.energy + .12); else { r.roll = DICE.ROLL; r.next = null; } this.emit('pick', { r, b, busy: !!busy }); break; } }
+      r.rest = Math.max(0, (r.rest || 0) - k); /* 一排只算撞到一顆：剛好騎在兩顆中間也一樣 */ if (r.rest <= 0 && g.state === 'run' && g.mode !== 'home' && (g.path === main || g.mode === 'air')) for (const row of this.rows) { if (Math.abs(row.s - g.mainS) > 1.7) continue; for (const b of row.boxes) if (b.cd <= 0 && Math.abs(b.d - g.d) < 1.42 && g.h < 2.9) { b.cd = DICE.BACK; b.t = 0; r.rest = .6; if (r.item === 'anchor' && !this.ahead(r)) r.item = null; /* 領先時磁力錨沒有對象，撞到骰子就重轉，不會一直卡在手上 */ const busy = r.item || r.roll > 0; if (busy) g.energy = Math.min(1, g.energy + .12); else { r.roll = DICE.ROLL; r.next = null; } this.emit('pick', { r, b, busy: !!busy }); break; } }
       if (r.roll > 0) { r.roll -= k; if (r.me && edge && r.roll < DICE.ROLL - .25) { r.roll = 0; edge = false; } if (r.roll <= 0) { r.roll = 0; r.item = this.roll(r); r.wait = (this.easy && !r.me ? 2.6 : 1.1) + this.q() * 2.6; this.emit('got', { r, id: r.item }); } }
       else if (r.me && edge) { if (!this.use(r)) this.emit('no', { r, empty: !r.item }); }
       if (!r.me || bot) this.think(r, k);

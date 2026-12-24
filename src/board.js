@@ -21,12 +21,14 @@ export function encode(rec, meta) {
   const k = Math.round(DT / RD), n = Math.floor((rec.n - 1) / k) + 1; put(o, n); const p = [0, 0, 0], v = [0, 0, 0]; for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) { const x = Math.round(rec.a[i * k * 10 + j] / 10 * Q), d = x - p[j]; put(o, zz(d - v[j])); p[j] = x; v[j] = i ? d : 0; }
   const c = crc(o); o.push(c >> 8, c & 255); let s = ''; for (const b of o) s += String.fromCharCode(b); return 'PB' + btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+const realDay = k => { const y = Math.floor(k / 1e4), m = Math.floor(k / 100) % 100, d = k % 100, q = new Date(Date.UTC(y, m - 1, d)); return y > 2023 && y < 2100 && q.getUTCMonth() === m - 1 && q.getUTCDate() === d; };
+export const LONGEST = 600; // 超過十分鐘的紀錄不做分享碼
 // 解不開就丟出帶白話原因的錯誤。mainOf(地圖) 給出那張地圖的主線
 export function decode(code, mainOf) {
   const bad = m => { throw new Error(m); }; const t = String(code).replace(/\s+/g, ''); if (!t.startsWith('PB') || t.length < 40 || t.length > 40000) bad('這不是分享碼'); let s; try { s = atob(t.slice(2).replace(/-/g, '+').replace(/_/g, '/')); } catch { bad('分享碼不完整，請重新複製'); }
   const b = Array.from(s, c => c.charCodeAt(0)); if (b.length < 20 || crc(b.slice(0, -2)) !== b[b.length - 2] * 256 + b[b.length - 1]) bad('分享碼不完整，請重新複製'); let i = 0; const end = b.length - 2, u8 = () => i < end ? b[i++] : bad('分享碼不完整，請重新複製'), get = () => { let v = 0, m = 1, x; do { x = u8(); v += (x & 127) * m; m *= 128; } while (x > 127 && m < 2 ** 42); return v; };
-  if (u8() !== VER) bad('這個分享碼來自不同版本的遊戲'); const fl = u8(), hero = HEROES[u8()]?.id || HEROES[0].id, map = MAPS[u8()]?.id || bad('分享碼的內容不合理'), day = get(), T = get() / 1000, pts = get(), nl = u8(), name = new TextDecoder().decode(new Uint8Array(Array.from({ length: Math.min(nl, 60) }, u8))), n = get(); if (n < 8 || n > 2400 || !(T > 5 && T < 600)) bad('分享碼的內容不合理');
-  const p = [0, 0, 0], v = [0, 0, 0], P = []; for (let k = 0; k < n; k++) { for (let j = 0; j < 3; j++) { const d = v[j] + uz(get()); p[j] += d; v[j] = k ? d : 0; } P.push(p.map(x => x / Q)); } if (fl & 1 && daily(day).map !== map) bad('分享碼的內容不合理'); return { mode: MODES[fl & 1], map, easy: !!(fl & 2), day, hero, t: T, pts, name: name.replace(/[<>&"']/g, '').slice(0, 10), ...rebuild(P, T, mainOf(map)) };
+  if (u8() !== VER) bad('這個分享碼來自不同版本的遊戲'); const fl = u8(), hero = HEROES[u8()]?.id || HEROES[0].id, map = MAPS[u8()]?.id || bad('分享碼的內容不合理'), day = get(), T = get() / 1000, pts = get(), nl = u8(), name = new TextDecoder().decode(new Uint8Array(Array.from({ length: Math.min(nl, 60) }, u8))), n = get(); if (n < 8 || n > 2400 || !(T > 5 && T < LONGEST)) bad('分享碼的內容不合理');
+  const p = [0, 0, 0], v = [0, 0, 0], P = []; for (let k = 0; k < n; k++) { for (let j = 0; j < 3; j++) { const d = v[j] + uz(get()); p[j] += d; v[j] = k ? d : 0; } P.push(p.map(x => x / Q)); } if (fl & 1 && (!realDay(day) || daily(day).map !== map)) bad('分享碼的內容不合理'); return { mode: MODES[fl & 1], map, easy: !!(fl & 2), day, hero, t: T, pts, name: name.replace(/[<>&"'{}]/g, '').slice(0, 10), ...rebuild(P, T, mainOf(map)) };
 }
 // 0.25 秒一點 → 補回每 1/12 秒的位置、朝向與里程（位置用 Catmull-Rom 內插，上方向取自賽道）
 function rebuild(P, T, main) {

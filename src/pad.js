@@ -53,11 +53,11 @@ const TX = { ps: ['', '', '', '', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options'], x
 const svg = d => `<svg viewBox="-10 -10 20 20" aria-hidden="true">${d}</svg>`, SHAPE = [['叉', '<path d="M-5-5L5 5M5-5L-5 5"/>'], ['圈', '<circle r="5.6"/>'], ['方塊', '<path d="M-5-5H5V5H-5Z"/>'], ['三角', '<path d="M0-6L6 4.6H-6Z"/>']];
 const CROSS = (a, b) => svg(`<path class="c" d="M-3-9H3V-3H9V3H3V9H-3V3H-9V-3H-3Z"/><path class="a" d="${[a, b].map(k => ({ l: 'M-8 0L-4-2.6V2.6Z', r: 'M8 0L4-2.6V2.6Z', u: 'M0-8L-2.6-4H2.6Z', d: 'M0 8L-2.6 4H2.6Z' }[k])).join('')}"/>`);
 export function keyOf(k, pad) {
-  const kd = pad?.kind || 'kb'; if (kd === 'kb') return { c: '', h: KB[k] ?? k }; const hf = pad.half; if (k === 'steer') return { c: 'pg st', h: 'L', t: '左搖桿' }; if (k === 'hero' || k === 'select') return { c: 'pg dp', h: CROSS('l', 'r'), t: '十字鍵左右' }; if (k === 'mode') return { c: 'pg dp', h: CROSS('u', 'd'), t: '十字鍵上下' };
+  const kd = pad?.kind || 'kb'; if (kd === 'kb') return { c: '', h: KB[k] }; const hf = pad.half; if (k === 'steer') return { c: 'pg st', h: 'L', t: '左搖桿' }; if (k === 'hero' || k === 'select') return { c: 'pg dp', h: CROSS('l', 'r'), t: '十字鍵左右' }; if (k === 'mode') return { c: 'pg dp', h: CROSS('u', 'd'), t: '十字鍵上下' };
   const i = k === 'ok' ? pad.ok : k === 'back' ? pad.back : hf && k in SOLO ? SOLO[k] : AT[k]; if (i == null) return { c: 'pg no', h: '' }; if (i > 3) return { c: `pg ${i > 7 ? 'sm' : 'sh'}`, h: hf ? HALF[hf][i] : i === 8 && pad.info?.name.startsWith('PS5') ? 'Create' : TX[kd][i] }; if (hf) return { c: `pg f sw f${i}`, h: HALF[hf][i] };
   return kd === 'ps' ? { c: `pg f ps f${i}`, h: svg(SHAPE[i][1]), t: SHAPE[i][0] } : { c: `pg f ${kd} f${i}`, h: TX[kd][i] };
 }
 export const keyHtml = (k, pad) => { const q = keyOf(k, pad); return `<kbd class="${q.c}" data-k="${k}"${q.t ? ` aria-label="${q.t}"` : ''}>${q.h}</kbd>`; };
-export const fillKeys = (s, pad) => String(s).replace(/\{([a-z]+)\}/gi, (_, k) => keyHtml(k, pad));
+export const fillKeys = (s, pad) => String(s).replace(/\{([a-z]+)\}/gi, (t, k) => Object.hasOwn(KB, k) ? keyHtml(k, pad) : t);
 // 換裝置時把畫面上所有按鍵提示一起換掉
 export function refreshKeys(pad, root = document) { for (const e of root.querySelectorAll('[data-k]')) { const q = keyOf(e.dataset.k, pad); e.className = q.c; e.innerHTML = q.h; if (q.t) e.setAttribute('aria-label', q.t); else e.removeAttribute('aria-label'); } }
