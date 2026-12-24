@@ -11,12 +11,12 @@ export class Boss {
   step(dt, g) {
     if (this.over) { this.outT += dt; return; }
     const ms = g.mainS;
-    if (!this.on) { if (g.state === 'run' && ms > this.s0 && ms < this.s0 + 160) { this.on = true; this.s = ms + 16; this.v = Math.max(g.v, 40); this.cd = .55; g.emit('bossIn'); } return; }
+    if (!this.on) { if (g.state === 'run' && ms > this.s0 && ms < this.s0 + 160) { this.on = true; this.s = ms + 22; this.v = Math.max(g.v, 40); this.cd = .55; g.emit('bossIn'); } return; }
     this.t += dt; this.flinch = Math.max(0, this.flinch - dt);
-    // 移動：想待在玩家前方 11 m，但有極速上限；落後太多會稍微加速，不會整段看不到
+    // 移動：想待在玩家前方 20 m（再近就跑出畫面外了），但有極速上限；落後太多會稍微加速，不會整段看不到
     const cap = (this.easy ? 74 : 79) + (this.rel(ms) < -60 ? 9 : 0) - (this.flinch > 0 ? 26 : 0);
-    const want = clamp(g.v + (ms + 11 - this.s) * 1.1, 0, cap); this.v += (want - this.v) * (1 - Math.exp(-3.2 * dt)); this.s += this.v * dt;
-    if (this.s > ms + 24) this.s = ms + 24;
+    const want = clamp(g.v + (ms + 20 - this.s) * 1.1, 0, cap); this.v += (want - this.v) * (1 - Math.exp(-3.2 * dt)); this.s += this.v * dt;
+    if (this.s > ms + 34) this.s = ms + 34;
     // 出招：追到身邊才砸得到；血量越低越快，最後一格血會左右連砸
     this.cd -= dt;
     if (this.cd <= 0 && this.rel(ms) > -34 && ms < this.s1 - 90 && g.state === 'run' && g.path.kind !== 'rail') {
