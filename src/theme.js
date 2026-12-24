@@ -51,6 +51,6 @@ const NIGHT = {
   sea: { ...COAST.sea, kind: 'water', amp: .30, shallow: [.020, .085, .150], mid: [.010, .030, .085], deep: [.006, .014, .055], sss: [.02, .03, .10], caus: [0, 0, 0], foam: [.22, .20, .38], f0: .16, spec: .5, env: [.05, .03, .11], envAdd: [.16, .06, .17] },
   post: { bloom: .135, sat: 1.28, lo: [1, .97, 1.08], hi: [1.03, 1, .98], vig: .46, ray: [.7, .5, 1] }, accent: '#ff5fc8'
 };
-export const TH = { coast: COAST, volcano: VOLCANO, snow: SNOW, night: NIGHT }[MAP_ID]; TH.id = MAP_ID;
+export const TH = { coast: COAST, volcano: VOLCANO, snow: SNOW, night: NIGHT }[MAP_ID]; TH.id = MAP_ID; TH.spray = MAP_ID === 'volcano' ? [2.9, .74, .10] : [.92, 1, 1.03]; // 濺起來的東西：熔岩或水花
 const n = x => { const s = String(+(+x).toFixed(5)); return s.includes('.') ? s : s + '.'; };
 export const gv = a => `vec3(${a.map(n).join()})`, gf = n; // 轉成 GLSL 常數
