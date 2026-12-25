@@ -116,4 +116,4 @@ for it in range(40):
         r=np.roll(a[...,:3],sh,ax);rm=np.roll(m,sh,ax)&~m;a[...,:3][rm]=r[rm];m=m|rm
 a[...,:3][~m]=(70,92,36)
 Image.fromarray(a,'RGBA').save(f'{OUT}/foliage.webp',quality=90,method=4,exact=True)
-Image.fromarray(a,'RGBA').resize((1024,1024)).convert('RGBA').save('/tmp/sonic_tex/fol.png')
+Image.fromarray(a,'RGBA').resize((1024,1024)).convert('RGBA').save('/tmp/pipit_tex/fol.png')

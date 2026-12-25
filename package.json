@@ -1,12 +1,12 @@
 {
-  "name": "opus56-sonic",
+  "name": "pipit-skybreak",
   "version": "1.0.0",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1"
   },
-  "description": "PIPIT — Three.js high-speed 3D platform racer written by Claude Opus 5.6",
+  "description": "PIPIT 天際疾走（PIPIT: Skybreak）— Three.js high-speed 3D platform racer written by Claude Opus 5.6",
   "dependencies": {
     "playwright-core": "^1.66.1",
     "three": "^0.188.0",
