@@ -8,10 +8,14 @@
   },
   "description": "PIPIT 天際疾走（PIPIT: Skybreak）— Three.js high-speed 3D platform racer written by Claude Opus 5.6",
   "dependencies": {
+    "peerjs": "^1.5.5",
     "playwright-core": "^1.66.1",
     "three": "^0.188.0",
     "vite": "^8.4.5"
   },
   "type": "module",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "peer": "^1.0.2"
+  }
 }

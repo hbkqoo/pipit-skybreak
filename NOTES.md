@@ -17,6 +17,16 @@
 | `maps.js`、`path.js` | `theme.js`、`trackskin.js`、`worlds/` | 四張地圖的路線、配色、路面、景物 |
 | `board.js`、`rival.js` | `menu.js` | 每日挑戰、排行、分享碼、幽靈 |
 | `pad.js` | `menu.js` | 手把機型、按鍵排列、圖示、震動 |
+| `netplay.js`、`room.js`、`race.js`／`dice.js` 的連線部分 | `online.js`、`main.js` 的「連線對戰」 | 連線對戰；`link.js` 是底層連線（PeerJS，用到才載入） |
+
+### 連線對戰怎麼運作
+- **誰說了算**：每台電腦只跑自己的 `Game`，房主多跑電腦對手；別人的車是 `Remote`，欄位名稱和 `Game` 一樣，擦撞、道具、名次、畫面才能共用同一套程式。有沒有被打中一律由**被打的那一方**決定，再用 `res` 通知攻擊的人，所以一次命中只會算一次。新增會影響別人的玩法時照這個分法。
+- **形狀**：星狀，每個人只連房主，由房主轉送。房主轉送前檢查「這件事是這個人的車」（`owner`），別人傳來的資料都經過 `unpack`、`cleanEvent`、`cleanGo`、`cleanName`，格式不對就丟掉。暱稱會進 `innerHTML`，一定要先過 `cleanName`。改這裡要跑 `net.mjs guard`：那一組扮演改過程式的瀏覽器（同號、冒充、灌訊息、假結果）。
+- **時鐘**：`race.now` 從倒數開始那一刻算起。連線時模擬照共用時鐘走，不看畫面時間，所以沒有暫停、沒有撞擊的短暫停格，TOCK 也不會讓別人變慢。電腦卡住超過 .4 秒就直接跳時間，車子留在原地。
+- **切到別的分頁**：畫面更新會停，改由 `beat.worker.js` 每 1/20 秒推動，房主切走時電腦對手才不會停住。
+- **換地圖**：頁面會重新載入，房號與房主的鑰匙（`token`）放在 `sessionStorage` 的 `pipit.room`，回來後用同一個房號接上，人到齊就自動開始。
+- **訊息格式改了要把 `room.js` 的 `PROTO` 加一**，新舊版本才不會混著玩。`HEROES`、`PAINTS`、地圖路線、`ITEMS`、`ROWS` 改了也算。
+- **測試用網址參數**：`?sig=埠號` 改連本機的牽線服務（只會連 127.0.0.1），`?lag=延遲,抖動,掉包%` 模擬網路。
 
 ### 改東西之前要知道
 - **換地圖會重新載入頁面**：天空、霧、路面的著色器字串在模組載入時就依地圖組好了。
@@ -61,17 +71,18 @@
 | 對手、分享碼、每日 | `race.mjs` |
 | 骰子道具 | `dice.mjs [rules\|place\|race]` |
 | 手把 | `pads.mjs`、`flow.mjs pad` |
+| 連線對戰 | `net.mjs [state\|room\|race\|leave\|guard]`（不用瀏覽器）、`online.mjs [room\|map\|race\|drop\|reload]`；`online.mjs real` 用真的公用服務，需要網路 |
 | 選單、HUD、輸入、存檔異常 | `flow.mjs [menu\|maps\|play\|pad\|save\|rule\|rails\|res]` |
 | 存檔、排行、分享 | `progress.mjs [time\|daily\|race]` |
 | 音效 | `audio.mjs`（只驗數值，好不好聽要用耳朵） |
 | 整場試跑 | `Q="mode=race&map=night&hero=tock" node tools/fullrun.mjs keys` |
 
-`flow`、`progress`、`play`、`audio`、`fullrun` 需要先開 `npm run dev`。瀏覽器測試同時跑三個以上會變慢，計時敏感的步驟可能誤報。
+`flow`、`progress`、`play`、`audio`、`fullrun`、`online` 需要先開 `npm run dev`。瀏覽器測試同時跑三個以上會變慢，計時敏感的步驟可能誤報。
 
 ### 還沒做到的
 1. 沒有真人試玩，難度、平衡、對手追趕的鬆緊都只用模擬玩家調過。
 2. 音效沒有人聽過；手把沒有接過實體的。
-3. 沒有多人連線，排行只存在自己的瀏覽器。
+3. 連線對戰只在同一台電腦上測過，沒有在兩個不同的網路之間測過，也沒有防作弊。排行只存在自己的瀏覽器。
 
 ## 架構
 - `src/path.js` 賽道曲線（段 → 積分 → 每 1 m 取樣 P/T/U/R、曲率、sticky）。改 `SEGS` 就能改路線；改完跑 `node tools/plot_path.mjs` 看自交與最低高度，再跑 `node tools/sim.mjs`。
